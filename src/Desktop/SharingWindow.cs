@@ -48,7 +48,7 @@ internal sealed class SharingWindow : Form
     private readonly Panel viewport = new PageViewport { Dock = DockStyle.Fill };
     private readonly PopupResizeSurface resize = new();
     private Rectangle workArea, iconBounds;
-    private bool alignTop, fitPending = true;
+    private bool alignTop, fitPending = true, compactHeader;
     private bool animate;
     private int signalStep;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 500 };
@@ -540,12 +540,19 @@ internal sealed class SharingWindow : Form
         var next = Placement(new Size(width, Math.Min(desired, maxHeight)));
         bool heightChange = targetBounds.Width == width && targetBounds.Height != next.Height;
         bool canAnimate = !overflow && UiMotion.Enabled;
+        var avatar = Rectangle.Empty;
+        if (compactHeader != session.HasValue && routes.Visible && identity.Visible)
+        {
+            avatar = phoneIcon.Bounds;
+            avatar.Offset(connection.Left + identity.Left, connection.Top + identity.Top);
+        }
+        compactHeader = session.HasValue;
         targetBounds = next;
         // Never freeze a half-faded status in the resize snapshot.
         if (heightChange) state.FinishTransition();
         if (heightChange && canAnimate && page.Size == next.Size && Opacity == 1 &&
             resize.Begin(page, actions.Height + page.Padding.Bottom + LogicalToDeviceUnits(5),
-                connection.Top + (routes.Visible ? routes.Top : actions.Top), theme.WindowBorder))
+                connection.Top + (routes.Visible ? routes.Top : actions.Top), avatar, theme.WindowBorder))
         {
             entrance.Restart();
             motionTimer.Start();
@@ -567,8 +574,8 @@ internal sealed class SharingWindow : Form
         if (!Visible || IsDisposed) { motionTimer.Stop(); return; }
         if (resize.Running)
         {
-            float elapsed = Math.Min(1, (float)entrance.Elapsed.TotalMilliseconds / 220f);
-            float progress = elapsed * elapsed * (3 - 2 * elapsed);
+            float elapsed = Math.Min(1, (float)entrance.Elapsed.TotalMilliseconds / resize.DurationMs);
+            float progress = elapsed * (1 + elapsed * (1 - elapsed));
             int height = resize.StartHeight + (int)MathF.Round((targetBounds.Height - resize.StartHeight) * progress);
             var bounds = Placement(new Size(targetBounds.Width, height));
             bool presented = resize.Present(bounds);
@@ -842,7 +849,7 @@ internal sealed class SharingWindow : Form
     private void LayoutSession(bool active)
     {
         int D(int dip) => LogicalToDeviceUnits(dip);
-        int actionHeight = D(active ? ActionButton.StopHeight : ActionButton.RowHeight);
+        int actionHeight = D(ActionButton.RowHeight);
         var alignment = active ? ContentAlignment.MiddleLeft : ContentAlignment.MiddleCenter;
         title.TextAlign = phone.TextAlign = state.TextAlign = alignment;
         title.Margin = new Padding(0, 0, 0, D(active ? 8 : 4));
@@ -929,7 +936,9 @@ internal sealed class SharingWindow : Form
         if (actions.GetColumnSpan(share) != span)
         {
             actions.SetColumnSpan(share, span);
-            share.Margin = span == 2 ? Padding.Empty : new Padding(0, 0, secondary.Margin.Left, 0);
+            // Reserve the same footer height so the network card never jumps.
+            int inset = LogicalToDeviceUnits((ActionButton.RowHeight - ActionButton.StopHeight) / 2);
+            share.Margin = span == 2 ? new Padding(0, inset, 0, inset) : new Padding(0, 0, secondary.Margin.Left, 0);
         }
         secondary.Enabled = (!preparing && !installingDriver) || pairing is not null;
         secondary.Text = confirmingChange ? "保留配对" : pairing is not null ? "取消配对" : known ? "更换手机" : "重新搜索";

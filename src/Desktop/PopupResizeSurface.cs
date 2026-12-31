@@ -11,8 +11,10 @@ internal sealed class PopupResizeSurface : Control
     private const int ExStyle = -20, Layered = 0x80000;
     private Bitmap? page;
     private int footer, gap;
+    private Rectangle avatar;
     private Color border;
     internal int StartHeight { get; private set; }
+    internal float DurationMs { get; private set; }
     internal bool Running => page != null;
 
     internal PopupResizeSurface()
@@ -22,7 +24,7 @@ internal sealed class PopupResizeSurface : Control
         SetStyle(ControlStyles.Opaque, true);
     }
 
-    internal bool Begin(Control content, int actionsHeight, int gapTop, Color edge)
+    internal bool Begin(Control content, int actionsHeight, int gapTop, Rectangle phone, Color edge)
     {
         if (Parent is not Form host || !host.IsHandleCreated || content.Height <= actionsHeight ||
             host.Height <= actionsHeight || content.Width != host.Width) return false;
@@ -35,8 +37,11 @@ internal sealed class PopupResizeSurface : Control
         catch { next.Dispose(); throw; }
 
         StartHeight = host.Height;
+        int distance = Math.Abs(StartHeight - next.Height);
+        DurationMs = Math.Clamp(170 + distance * 96f / host.DeviceDpi * .65f, 180, 240);
         footer = actionsHeight;
         gap = Math.Clamp(gapTop, 0, content.Height - footer);
+        avatar = phone.Bottom <= gap && distance <= phone.Height + content.Padding.Top ? phone : Rectangle.Empty;
         border = edge;
         BackColor = content.BackColor;
         page?.Dispose();
@@ -64,16 +69,42 @@ internal sealed class PopupResizeSurface : Control
             int extra = bounds.Height - page.Height;
             // Pin the actions to the tray and fit the new layout at its natural
             // scale. Never splice a strip of the previous page into the new one.
-            int split = extra >= 0 ? gap : bounds.Height - footer;
-            g.DrawImageUnscaledAndClipped(page, new Rectangle(0, 0, bounds.Width, split));
-            if (extra < 0)
+            int bottomStart = gap + extra;
+            if (!avatar.IsEmpty && extra < 0)
             {
+                // On disconnect, make room for the phone above the name. The
+                // labels, whole network card and buttons travel as one piece.
+                int side = avatar.Height + extra;
+                int offset = Math.Min(0, side);
+                g.SetClip(new Rectangle(0, 0, bounds.Width, avatar.Top + offset));
+                g.DrawImageUnscaled(page, 0, offset);
+                g.ResetClip();
+                if (side > 0)
+                {
+                    var destination = new Rectangle(avatar.Left + (avatar.Width - side) / 2, avatar.Top, side, side);
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(page, destination, avatar, GraphicsUnit.Pixel);
+                }
+                bottomStart = avatar.Bottom + extra;
+            }
+            else if (!avatar.IsEmpty && extra > 0)
+            {
+                // Center the compact phone row in the shrinking header.
+                g.DrawImageUnscaledAndClipped(page, new Rectangle(0, 0, bounds.Width, avatar.Top));
+                g.SetClip(new Rectangle(0, avatar.Top + extra / 2, bounds.Width, gap - avatar.Top));
+                g.DrawImageUnscaled(page, 0, extra / 2);
+                g.ResetClip();
+            }
+            else if (extra < 0)
+            {
+                int split = bottomStart = bounds.Height - footer;
+                g.DrawImageUnscaledAndClipped(page, new Rectangle(0, 0, bounds.Width, split));
                 int depth = Math.Min(-extra, LogicalToDeviceUnits(12));
                 var edge = new Rectangle(0, split - depth, bounds.Width, depth);
                 using var brush = new LinearGradientBrush(edge, Color.FromArgb(0, BackColor), BackColor, LinearGradientMode.Vertical);
                 g.FillRectangle(brush, edge);
             }
-            int bottomStart = extra >= 0 ? split + extra : split;
+            else g.DrawImageUnscaledAndClipped(page, new Rectangle(0, 0, bounds.Width, gap));
             g.SetClip(new Rectangle(0, bottomStart, bounds.Width, bounds.Height - bottomStart));
             g.DrawImageUnscaled(page, 0, extra);
             g.ResetClip();

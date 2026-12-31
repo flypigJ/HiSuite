@@ -457,6 +457,7 @@ internal static partial class PopupChecks
         popup.TopMost = true;
         Sample("open", 350);
         idle = popup.Bounds;
+        var idleCard = card.RectangleToScreen(card.ClientRectangle);
         if (card.Controls.OfType<RouteOption>().Any(x => x.Enabled))
             throw new Exception("Paired but idle rows must not send route requests.");
         if (record) Sample("idle", 550);
@@ -471,6 +472,8 @@ internal static partial class PopupChecks
         Sample("checking", 270);
         SharingGrant.WriteStatus("auto");
         Sample("ready", 310);
+        if (card.RectangleToScreen(card.ClientRectangle) != idleCard)
+            throw new Exception("Changing the header and action buttons moved the network card.");
         SharingGrant.WriteStatus("wifi");
         Sample("wifi", 235);
         if (latest.ShowOnTaskbar || latest.Network != "wifi") throw new Exception("Wi-Fi slot not restored.");
@@ -490,11 +493,14 @@ internal static partial class PopupChecks
         FindButton(popup, "停止共享").PerformClick();
         Sample("stopping", 230);
         SharingGrant.Finish();
-        Sample("stopped", 300);
+        // The session file can be picked up on the next 180 ms refresh.
+        // Allow that notification interval as well as the resize itself.
+        Sample("stopped", 480);
         File.WriteAllLines(Path.Combine(folder, "frames.csv"), trace);
         Console.WriteLine($"DPI={popup.DeviceDpi}, frames={trace.Count-1}, sizes={sizes.Count}, scrolled={scrolled}, movedAfterOpen={shifted}");
         if (sizes.Count != 1 || routeBounds.Count != 1 || scrolled != 0 || shifted != 0 || popup.IsSessionActive ||
-            idle != popup.Bounds || sizes.Single().Height >= idle.Value.Height)
+            idle != popup.Bounds || sizes.Single().Height >= idle.Value.Height ||
+            card.RectangleToScreen(card.ClientRectangle) != idleCard)
             throw new Exception("The compact session must stay anchored and scroll-free, then restore the idle layout.");
         // An interrupted entrance must not leave the next popup translucent.
         popup.Hide();
