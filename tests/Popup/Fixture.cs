@@ -8,6 +8,7 @@ namespace HwCommShare.Independent
     internal static class ProductStorage
     {
         public static string Pairing { get; } = Directory.CreateTempSubdirectory("CommShare-Popup-").FullName;
+        public static string Root => Pairing;
         public static string TargetFile => Path.Combine(Pairing, "phone.txt");
         public static string TargetNameFile => Path.Combine(Pairing, "phone-name.txt");
         public static string PreparedSession => Pairing;

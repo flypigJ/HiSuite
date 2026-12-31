@@ -50,6 +50,8 @@ CommShare checks GitHub for a newer stable release in the background at startup.
 
 The line below the phone name shows the active network. The check mark shows your selection. When you see **电脑使用 Wi-Fi**, your phone is connected and on standby.
 
+Right-click the tray icon and turn on **记住上次网络选择** (Remember last network choice) to reuse your last manual selection when reconnecting, including at sign-in. Automatic network changes leave it intact. This option is off by default. Turning it off restores **Automatic** on the next connection. Turning on mobile data from the Win+A tile still requests your phone's connection.
+
 | Panel option | When to use it |
 | --- | --- |
 | **自动切换** (Automatic, default) | Prefer Wi-Fi. If Wi-Fi loses internet access, CommShare tries your phone and switches back when Wi-Fi recovers. |

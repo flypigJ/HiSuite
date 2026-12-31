@@ -1,5 +1,6 @@
 using System.Text;
 using CommShare.Desktop;
+using HwCommShare.Independent;
 
 namespace CommShare;
 
@@ -13,11 +14,19 @@ internal static partial class PopupChecks
         {
             if (!check) throw new InvalidOperationException(message);
         }
-        void Click(TileCommand requested)
+        void Click(TileCommand requested, SharingWindow? window = null)
         {
-            var resolved = popup.Tile.Resolve(requested);
-            popup.ApplyTileCommandAsync(resolved).GetAwaiter().GetResult();
-            popup.ApplyTheme(PopupTheme.Dark);
+            window ??= popup;
+            var resolved = window.Tile.Resolve(requested);
+            window.ApplyTileCommandAsync(resolved).GetAwaiter().GetResult();
+            window.ApplyTheme(PopupTheme.Dark);
+        }
+        void Disconnect(SharingWindow window)
+        {
+            Click(TileCommand.Stop, window);
+            SharingGrant.Finish();
+            window.ApplyTheme(PopupTheme.Dark);
+            Require(!window.IsSessionActive, "Session did not stop.");
         }
 
         Require(!popup.Visible && !popup.IsSessionActive && popup.Tile.Phase == TilePhase.Pair &&
@@ -85,6 +94,50 @@ internal static partial class PopupChecks
         File.WriteAllBytes(Path.Combine(samples, "off.bin"), frame.Render(popup.Tile with {Phone = mobile.Phone}).ToArray());
         Require((popup.Tile with { Phase = TilePhase.Connecting }).Resolve(TileCommand.Disable) == TileCommand.Stop,
             "Cancel while connecting");
-        Console.WriteLine("OK: unpaired startup, tile session, routing, limited Wi-Fi, masks, 5A/4G, usage, UTF-16 and stale commands");
+        string settings = Path.Combine(ProductStorage.Root, "settings.json");
+        Require(!File.Exists(settings), "Manual choices must not be persisted by default.");
+        Require(popup.TrySetRememberRoute(true) && popup.Settings.RememberedRoute == "auto", "Opt in before connecting.");
+        Click(TileCommand.Enable);
+        Require(popup.Tile.Route == "phone" && popup.Settings.RememberedRoute == "auto", "Tile startup is a one-time override.");
+        Click(TileCommand.Phone);
+        Require(popup.Settings.TrySetMode(AutoConnectMode.Off), "Could not change auto-connect.");
+        Disconnect(popup);
+        using var grant = new SharingGrant();
+        grant.PrepareAsync().GetAwaiter().GetResult();
+        using var reopened = new SharingWindow(grant, _ => Task.FromResult(WifiReadiness.Unchanged));
+        reopened.ConnectSavedPhoneAsync(atLogin: true).GetAwaiter().GetResult();
+        Require(reopened.Tile.Route == "phone", "A login connection must restore the saved mobile data choice.");
+        Click(TileCommand.Wifi, reopened);
+        Require(new CommShareSettings() is { ConnectionMode: AutoConnectMode.Off, RememberedRoute: "wifi" },
+            "Saving Wi-Fi must not change auto-connect.");
+        Disconnect(reopened);
+        reopened.ConnectSavedPhoneAsync().GetAwaiter().GetResult();
+        Require(reopened.Tile.Route == "wifi", "Manual reconnect must restore Wi-Fi.");
+        SharingGrant.WriteStatus("auto", "no-default");
+        reopened.ApplyTheme(PopupTheme.Dark);
+        Require(reopened.Tile.Phase == TilePhase.Mobile && reopened.Settings.RememberedRoute == "wifi",
+            "A network fallback must not overwrite the saved choice.");
+        Disconnect(reopened);
+        reopened.StartAutoSharing(requireAccountProof: true);
+        Require(reopened.Tile.Route == "wifi", "Automatic reconnect must restore Wi-Fi.");
+        Click(TileCommand.Auto, reopened);
+        Require(new CommShareSettings().RememberedRoute == "auto", "Automatic selection must be remembered explicitly.");
+        Click(TileCommand.Phone, reopened);
+        Require(reopened.TrySetRememberRoute(false) && reopened.Tile.Route == "phone" &&
+            new CommShareSettings().RememberedRoute == null, "Disabling must forget the choice without switching networks.");
+        Disconnect(reopened);
+        reopened.ConnectSavedPhoneAsync().GetAwaiter().GetResult();
+        Require(reopened.Tile.Route == "auto", "Disabling must restore the default on reconnect.");
+        Click(TileCommand.Wifi, reopened);
+        Require(reopened.TrySetRememberRoute(true) && new CommShareSettings().RememberedRoute == "wifi",
+            "Opting in during a session must capture the current selection.");
+        Disconnect(reopened);
+        using (File.OpenRead(settings))
+            Require(!reopened.TrySetRememberRoute(false) && reopened.Settings.RememberedRoute == "wifi",
+                "An unsuccessful settings write must leave the switch unchanged.");
+        ProductStorage.WriteJson(settings, new { autoConnectWhenOffline = true, rememberedRoute = "invalid" });
+        Require(new CommShareSettings() is { ConnectionMode: AutoConnectMode.Offline, RememberedRoute: null },
+            "An unknown preference must not enable route memory or disturb existing settings.");
+        Console.WriteLine("OK: tile lifecycle, masks, counters, opt-in network choice, login and manual/automatic reconnects");
     }
 }

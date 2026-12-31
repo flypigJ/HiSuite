@@ -27,7 +27,7 @@ internal sealed class TrayApplication : ApplicationContext
         var wifi = new WifiRadio();
         popup = new SharingWindow(grant, wifi.EnsureAsync) { Icon = appIcon };
         autoConnect = new AutoConnectCoordinator(
-            CommShareSettings.ConnectionMode,
+            popup.Settings.ConnectionMode,
             canUseSavedPhone: () => popup.CanUseSavedPhone,
             grantReady: () => popup.IsGrantReady,
             hasActiveSession: () => popup.IsSessionActive,
@@ -60,6 +60,11 @@ internal sealed class TrayApplication : ApplicationContext
             if (!LoginConnection.TrySet(!menu.Login.Checked))
                 tray.ShowBalloonTip(3000, "通信共享", "无法更改登录启动设置", ToolTipIcon.Warning);
         };
+        menu.RememberRoute.Click += (_, _) =>
+        {
+            if (!popup.TrySetRememberRoute(!menu.RememberRoute.Checked))
+                tray.ShowBalloonTip(3000, "通信共享", "无法保存网络选择设置", ToolTipIcon.Warning);
+        };
         menu.CheckUpdates.Click += (_, _) => CheckManually();
         menu.Quit.Click += (_, _) => Exit();
         tray.ContextMenuStrip = menu;
@@ -70,7 +75,8 @@ internal sealed class TrayApplication : ApplicationContext
         menu.Opening += (_, _) =>
         {
             menuOrigin = Cursor.Position;
-            menu.SetState(autoConnect.Mode, popup.CanUseSavedPhone, LoginConnection.Enabled);
+            menu.SetState(autoConnect.Mode, popup.CanUseSavedPhone, LoginConnection.Enabled,
+                popup.Settings.RememberedRoute != null);
             menu.SetUsage(popup.Usage, popup.IsSessionActive);
             ApplyTheme();
         };
@@ -122,7 +128,7 @@ internal sealed class TrayApplication : ApplicationContext
     private async Task ToggleModeAsync(AutoConnectMode mode)
     {
         if (autoConnect.Mode == mode) mode = AutoConnectMode.Off;
-        if (!CommShareSettings.TrySetMode(mode))
+        if (!popup.Settings.TrySetMode(mode))
         {
             tray.ShowBalloonTip(3000, "通信共享", "无法保存自动连接设置", ToolTipIcon.Warning);
             return;

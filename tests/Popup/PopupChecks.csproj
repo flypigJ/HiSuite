@@ -14,7 +14,7 @@
     <ProjectReference Include="../../src/account/HmsDiscovery/HmsDiscovery.csproj" />
     <Compile Include="../../src/Desktop/SharingWindow.cs;../../src/Desktop/Popup*.cs;../../src/Desktop/SignalFrame.cs;../../src/Desktop/ShellLayout.cs;../../src/Desktop/ShellIndicator.cs" />
     <Compile Include="../../src/Desktop/Phone*.cs;../../src/Desktop/PairingAttempt.cs;../../src/Desktop/TrustStatus.cs" />
-    <Compile Include="../../src/Desktop/AutoConnect*.cs;../../src/Desktop/OfflineCheck.cs" />
+    <Compile Include="../../src/Desktop/AutoConnect*.cs;../../src/Desktop/OfflineCheck.cs;../../src/Desktop/CommShareSettings.cs" />
     <Compile Include="../../src/Desktop/Tile*.cs" />
     <Compile Include="../../src/Desktop/NetworkNotifications.cs" />
     <Compile Include="../../src/Desktop/ReleaseUpdate.cs" />

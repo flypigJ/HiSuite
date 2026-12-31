@@ -1,9 +1,13 @@
 using CommShare.Desktop;
+using System.Runtime.InteropServices;
 
 namespace CommShare;
 
 internal static partial class PopupChecks
 {
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, uint flags);
+
     private static void CheckTrayMenu(string directory)
     {
         Directory.CreateDirectory(directory);
@@ -11,17 +15,25 @@ internal static partial class PopupChecks
         _ = menu.Handle;
         int D(int n) => menu.LogicalToDeviceUnits(n);
         var screen = Screen.PrimaryScreen!.WorkingArea;
-        var point = new Point(screen.Left + screen.Width / 2 - D(96), screen.Top + screen.Height / 2 - D(88));
+        var point = new Point(screen.Left + screen.Width / 4 - D(96), screen.Top + screen.Height / 2 - D(115));
+        void ShowMenu()
+        {
+            menu.Show(point);
+            // The test has no foreground tray owner. Keep its own menu visible without stealing focus.
+            const uint noSize = 1, noMove = 2, noActivate = 0x10;
+            if (!SetWindowPos(menu.Handle, -1, 0, 0, 0, 0, noSize | noMove | noActivate))
+                throw new Exception("Could not present the tray menu.");
+            Pump(230);
+        }
         Size? first = null;
         void Check(string name, PopupTheme theme)
         {
             menu.ApplyTheme(theme);
-            menu.Show(point);
-            Pump(230);
+            ShowMenu();
             var items = menu.Items.OfType<ToolStripMenuItem>().ToArray();
             Console.WriteLine($"{name}: dpi={menu.DeviceDpi} size={menu.Size}");
-            if (menu.DropShadowEnabled || items.Length != 6 || !menu.Visible || menu.Width < D(178) || menu.Width > D(210) ||
-                menu.Height > D(220) || (first != null && first != menu.Size))
+            if (menu.DropShadowEnabled || items.Length != 7 || !menu.Visible || menu.Width < D(178) || menu.Width > D(210) ||
+                menu.Height > D(250) || (first != null && first != menu.Size))
                 throw new Exception("Tray menu dimensions changed or overflowed.");
             first = menu.Size;
             foreach (var row in items)
@@ -34,8 +46,11 @@ internal static partial class PopupChecks
                 CaptureWindow(menu, Path.Combine(directory, name + ".png"));
         }
 
-        menu.SetState(AutoConnectMode.SameAccount, paired: false, atLogin: false);
+        menu.SetState(AutoConnectMode.SameAccount, paired: false, atLogin: false, rememberRoute: false);
         Check("unpaired-dark", PopupTheme.Dark);
+        if (!menu.RememberRoute.Enabled || menu.RememberRoute.Checked || menu.RememberRoute.Text != "记住上次网络选择" ||
+            menu.GetNextItem(menu.RememberRoute, ArrowDirection.Down) != menu.CheckUpdates)
+            throw new Exception("Route memory must be optional and usable before pairing.");
         if (!menu.CheckUpdates.Enabled || menu.CheckUpdates.Text != "检查更新" ||
             menu.GetNextItem(menu.CheckUpdates, ArrowDirection.Down) != menu.Quit)
             throw new Exception("Checking for updates should be available before pairing, above Quit.");
@@ -43,12 +58,13 @@ internal static partial class PopupChecks
             menu.GetNextItem(menu.OpenPanel, ArrowDirection.Down) != menu.Account)
             throw new Exception("Unavailable options must be skipped when navigating.");
         menu.Close();
-        menu.SetState(AutoConnectMode.Offline, paired: true, atLogin: true);
+        menu.SetState(AutoConnectMode.Offline, paired: true, atLogin: true, rememberRoute: true);
         Check("paired-light", PopupTheme.Light);
-        if (menu.Account.Checked || !menu.Offline.Checked || !menu.Login.Checked ||
+        if (menu.Account.Checked || !menu.Offline.Checked || !menu.Login.Checked || !menu.RememberRoute.Checked ||
+            menu.GetNextItem(menu.Login, ArrowDirection.Down) != menu.RememberRoute ||
             menu.Login.Text != "登录后自动启动") throw new Exception("Offline settings are inconsistent.");
         menu.Close();
-        menu.SetState(AutoConnectMode.Off, paired: true, atLogin: false);
+        menu.SetState(AutoConnectMode.Off, paired: true, atLogin: false, rememberRoute: false);
         Check("paired-dark", PopupTheme.Dark);
         menu.Account.Select();
         Pump(80);
@@ -70,16 +86,15 @@ internal static partial class PopupChecks
         menu.Account.PerformClick();
         if (clicks != 1) throw new Exception("The row must activate exactly once.");
         menu.Close();
-        menu.SetState(AutoConnectMode.Offline, paired: false, atLogin: true);
+        menu.SetState(AutoConnectMode.Offline, paired: false, atLogin: true, rememberRoute: true);
         if (!menu.Offline.Enabled || !menu.Login.Enabled)
             throw new Exception("Existing settings must remain possible to turn off.");
-        menu.SetState(AutoConnectMode.Off, paired: true, atLogin: false);
+        menu.SetState(AutoConnectMode.Off, paired: true, atLogin: false, rememberRoute: true);
         var usage = menu.Items.OfType<ToolStripLabel>().Single();
         if (usage.Available) throw new Exception("No usage summary before the first session.");
         menu.SetUsage(new LinkUsage(13107200, 456130560), true);
         menu.ApplyTheme(PopupTheme.Dark);
-        menu.Show(point);
-        Pump(180);
+        ShowMenu();
         if (!usage.Visible || !menu.ClientRectangle.Contains(usage.Bounds) || !menu.ClientRectangle.Contains(menu.Quit.Bounds) ||
             menu.GetNextItem(menu.OpenPanel, ArrowDirection.Down) != menu.Offline ||
             usage.AccessibleName != "本次流量 447.5 MB，上传 12.5 MB，下载 435 MB")

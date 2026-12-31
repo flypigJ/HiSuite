@@ -17,6 +17,7 @@ internal sealed class TrayMenu : ContextMenuStrip
     internal readonly ToolStripMenuItem Offline = new Row("无网时连接已配对手机", Kind.Setting);
     internal readonly ToolStripMenuItem Account = new Row("同账号自动连接", Kind.Setting);
     internal readonly ToolStripMenuItem Login = new Row("登录后自动连接", Kind.Setting);
+    internal readonly ToolStripMenuItem RememberRoute = new Row("记住上次网络选择", Kind.Setting);
     internal readonly ToolStripMenuItem CheckUpdates = new Row("检查更新", Kind.Update);
     internal readonly ToolStripMenuItem Quit = new Row("退出", Kind.Exit);
 
@@ -26,7 +27,8 @@ internal sealed class TrayMenu : ContextMenuStrip
         ShowImageMargin = ShowCheckMargin = false;
         Font = labelFont;
         Offline.ToolTipText = "开盖、唤醒或断网时自动连接，可能使用手机流量。与同账号自动连接二选一。";
-        Items.AddRange(new ToolStripItem[] { OpenPanel, usage, new ToolStripSeparator(), Offline, Account, Login,
+        RememberRoute.ToolTipText = "下次连接时沿用上次手动选择的自动切换、Wi-Fi 或移动数据。";
+        Items.AddRange(new ToolStripItem[] { OpenPanel, usage, new ToolStripSeparator(), Offline, Account, Login, RememberRoute,
             new ToolStripSeparator(), CheckUpdates, Quit });
         ApplyTheme(theme);
         MeasureRows();
@@ -38,7 +40,7 @@ internal sealed class TrayMenu : ContextMenuStrip
         if (counts is { } current) usage.Update(current, connected);
     }
 
-    internal void SetState(AutoConnectMode mode, bool paired, bool atLogin)
+    internal void SetState(AutoConnectMode mode, bool paired, bool atLogin, bool rememberRoute)
     {
         Offline.Checked = mode == AutoConnectMode.Offline;
         Offline.Enabled = paired || Offline.Checked;
@@ -46,6 +48,7 @@ internal sealed class TrayMenu : ContextMenuStrip
         Login.Text = Offline.Checked ? "登录后自动启动" : "登录后自动连接";
         Login.Checked = atLogin;
         Login.Enabled = paired || atLogin;
+        RememberRoute.Checked = rememberRoute;
     }
 
     internal void ApplyTheme(PopupTheme colors)

@@ -60,6 +60,8 @@ internal sealed class SharingWindow : Form
     internal event Action? Dismissed;
     private Process? pairing;
     private readonly SharingGrant grant;
+    internal CommShareSettings Settings { get; } = new();
+    private string requestedRoute = "auto";
     private PhoneSignal? signals;
     private DateTimeOffset requestedAt;
     private Guid? session;
@@ -362,8 +364,7 @@ internal sealed class SharingWindow : Form
         {
             notice = null;
             ManualStartRequested?.Invoke();
-            StartSharing();
-            if (session.HasValue) grant.SetRoutePreference("phone");
+            StartSharing(preferPhone: true);
             RefreshState();
         });
         else Run(PrimaryAction);
@@ -666,7 +667,8 @@ internal sealed class SharingWindow : Form
         }
     }
 
-    private void StartSharing(SharingTrigger trigger = SharingTrigger.Manual, bool requireAccountProof = false)
+    private void StartSharing(SharingTrigger trigger = SharingTrigger.Manual, bool requireAccountProof = false,
+        bool preferPhone = false)
     {
         if (!IsGrantReady) return;
         EnsureSessionWatcher();
@@ -684,6 +686,9 @@ internal sealed class SharingWindow : Form
         failedSession = false;
         stopping = false;
         reconnecting = trigger == SharingTrigger.Retry;
+        // Turning on the Win+A tile requests mobile data for this connection only.
+        requestedRoute = preferPhone ? "phone" : Settings.RememberedRoute ?? "auto";
+        if (requestedRoute != "auto") grant.SetRoutePreference(requestedRoute);
     }
 
     private void EnsureSessionWatcher()
@@ -752,6 +757,9 @@ internal sealed class SharingWindow : Form
         stopping = true;
     }
 
+    internal bool TrySetRememberRoute(bool enabled) =>
+        Settings.TrySetRememberedRoute(enabled ? (session.HasValue ? requestedRoute : "auto") : null);
+
     private void SelectOption(string target) => Run(() => SelectRoute(target));
 
     private void SelectRoute(string target)
@@ -766,6 +774,9 @@ internal sealed class SharingWindow : Form
         }
         notice = null;
         grant.SetRoutePreference(target);
+        requestedRoute = target;
+        if (Settings.RememberedRoute != null && !Settings.TrySetRememberedRoute(target))
+            notice = "已切换网络，但未能保存选择";
         RefreshState();
     }
 
@@ -963,7 +974,7 @@ internal sealed class SharingWindow : Form
             SignalReading signal = ready && !cleaning ? signals?.Snapshot(wifi) ?? new(null, wifi) : default;
 
             string? activeNetwork = Value(status, "activeNetwork");
-            routePreference = Value(status, "routePreference") ?? "auto";
+            routePreference = Value(status, "routePreference") ?? requestedRoute;
             lastWifiConnected = status is { ValueKind: JsonValueKind.Object } stObj &&
                 stObj.TryGetProperty("wifiConnected", out var wc) && wc.ValueKind == JsonValueKind.True;
             showRoutes = ready && !cleaning;
