@@ -18,7 +18,7 @@ public sealed class AssignedP2pSource : AssignedSharingSource
     {
         TcpDirectProtocol.ValidateAddress(actualGoAddress);
         var nic=NetworkInterface.GetAllNetworkInterfaces().SingleOrDefault(n=>Guid.TryParse(n.Id,out var id)&&id==interfaceId);
-        if(nic is null||nic.OperationalStatus!=OperationalStatus.Up||!nic.Description.StartsWith("Microsoft Wi-Fi Direct Virtual Adapter",StringComparison.Ordinal)||
+        if(nic is null||nic.OperationalStatus!=OperationalStatus.Up||!NativeWlanReadOnly.IsWifiDirectGroupOwner(nic)||
             !nic.GetIPProperties().UnicastAddresses.Any(a=>a.Address.Equals(actualGoAddress)))throw new InvalidOperationException("The owned P2P source address is not actually assigned.");
         return new(interfaceId,actualGoAddress,nic.GetIPProperties().GetIPv4Properties().Index);
     }

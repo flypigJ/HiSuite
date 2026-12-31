@@ -31,7 +31,7 @@ public sealed class OwnedP2pInternetLease : IDisposable
     private void ValidateIdentity()
     {
         var nic=NetworkInterface.GetAllNetworkInterfaces().SingleOrDefault(x=>Guid.TryParse(x.Id,out var id)&&id==source.InterfaceId);
-        if(nic is null||!nic.Description.StartsWith("Microsoft Wi-Fi Direct Virtual Adapter",StringComparison.Ordinal)||nic.GetIPProperties().GetIPv4Properties().Index!=source.InterfaceIndex)throw new InvalidOperationException("Owned P2P interface identity changed.");
+        if(nic is null||nic.GetIPProperties().GetIPv4Properties().Index!=source.InterfaceIndex)throw new InvalidOperationException("Owned P2P interface identity changed.");
     }
     internal static bool NativeDefaultRoutesDisabled(int index)
     {
