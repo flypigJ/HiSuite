@@ -92,37 +92,42 @@ internal sealed class InternetSelection
         return MatchesProxyName(name) || MatchesProxyName(description);
     }
 
-    internal static Snapshot Inspect(Guid directId, uint tunnel, Func<Guid, bool>? restricted = null)
+    internal static Snapshot Inspect(Guid directId, uint tunnel, Func<Guid, bool>? restricted = null,
+        RoutePreference preference = RoutePreference.Auto)
     {
         var defaults = TunnelRoutes.DefaultInterfaces();
         var wifi = new HashSet<uint>();
         var proxyTuns = new HashSet<uint>();
         var candidates = new Dictionary<Guid, bool>();
-        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+        foreach (var nic in Ipv4Adapter.Active())
         {
-            if (nic.OperationalStatus != OperationalStatus.Up || !Guid.TryParse(nic.Id, out var id) || id == directId ||
-                !nic.Supports(NetworkInterfaceComponent.IPv4)) continue;
-            var ipProps = nic.GetIPProperties();
-            uint index = (uint)ipProps.GetIPv4Properties().Index;
-            if (index == tunnel) continue;
-            var ipv4 = ipProps.UnicastAddresses
-                .Where(u => u.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
-                .Select(u => u.Address);
-            if (IsLocalProxyTun(nic.NetworkInterfaceType, nic.Name, nic.Description, ipv4))
+            uint index = nic.Index;
+            if (nic.Id == directId || index == tunnel) continue;
+            if (IsLocalProxyTun(nic.Type, nic.Name, nic.Description, nic.Addresses))
             {
                 proxyTuns.Add(index);
                 continue;
             }
-            bool wlan = nic.NetworkInterfaceType == NetworkInterfaceType.Wireless80211;
+            bool wlan = nic.Type == NetworkInterfaceType.Wireless80211;
             if (wlan) wifi.Add(index);
-            if (defaults.Contains(index)) candidates[id] = wlan;
+            if (defaults.Contains(index)) candidates[nic.Id] = wlan;
         }
-        if (candidates.Count == 0) return new(AlternativeInternet.None, wifi, proxyTuns);
+        return new(Evaluate(candidates, restricted, preference, wifi.Count != 0), wifi, proxyTuns);
+    }
+
+    internal static AlternativeInternet Evaluate(Dictionary<Guid, bool> candidates, Func<Guid, bool>? restricted,
+        RoutePreference preference, bool wifiConnected)
+    {
+        if (candidates.Count == 0) return AlternativeInternet.None;
+        // Windows profile queries can block while adapters are coming up. Only
+        // automatic selection (including lost Wi-Fi) uses their result.
+        if (preference == RoutePreference.Phone || (preference == RoutePreference.Wifi && wifiConnected))
+            return AlternativeInternet.Unknown;
         // A captive portal can coexist with a stale NLM Internet flag. Never
         // use an unrelated profile to promote the phone over a wired/VPN exit.
-        if (RestrictedWifi(candidates, restricted)) return new(AlternativeInternet.LimitedWifi, wifi, proxyTuns);
-        try { return new(Classify(candidates, Connectivity()), wifi, proxyTuns); }
-        catch (COMException) { return new(AlternativeInternet.Unknown, wifi, proxyTuns); }
+        if (RestrictedWifi(candidates, restricted)) return AlternativeInternet.LimitedWifi;
+        try { return Classify(candidates, Connectivity()); }
+        catch (COMException) { return AlternativeInternet.Unknown; }
     }
 
     internal static bool RestrictedWifi(Dictionary<Guid, bool> candidates, Func<Guid, bool>? restricted) =>

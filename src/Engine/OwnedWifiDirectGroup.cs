@@ -39,7 +39,11 @@ internal sealed class OwnedWifiDirectGroup : IAsyncDisposable
 
     internal sealed class BusyException() : InvalidOperationException("Wi-Fi Direct is already in use.");
 
-    private static bool IsBusy() => NetworkInterface.GetAllNetworkInterfaces().Any(n => WifiDirectInterface.Read(n).InUse);
+    private static bool IsBusy()
+    {
+        using var wlan = new NativeWlanReadOnly();
+        return NetworkInterface.GetAllNetworkInterfaces().Any(n => WifiDirectInterface.Read(n, wlan).InUse);
+    }
 
     internal static async Task<OwnedWifiDirectGroup> CreateAsync(CancellationToken token,
         bool allowLegacyEndpoint = false, Action? waiting = null)
@@ -115,17 +119,23 @@ internal sealed class OwnedWifiDirectGroup : IAsyncDisposable
     {
         if(!Started || stopRequested || publisher.Status!=WiFiDirectAdvertisementPublisherStatus.Started)
             throw new InvalidOperationException("Owned GO is not running.");
-        var interfaces = NetworkInterface.GetAllNetworkInterfaces();
-        var owner = WifiDirectInterface.FindOwner(interfaces.Select(WifiDirectInterface.Read), previouslyUp, boundInterface);
+        var interfaces = Ipv4Adapter.Active();
+        using var wlan = new NativeWlanReadOnly();
+        var candidates = interfaces
+            .Where(n => n.Type == NetworkInterfaceType.Wireless80211 && !previouslyUp.Contains(n.Id))
+            .Select(n => new WifiDirectInterface(n.Id, WifiDirectInterface.Identify(n.Description, wlan.OperationMode(n.Id)), true));
+        var owner = WifiDirectInterface.FindOwner(candidates, previouslyUp, boundInterface);
         if (owner is null) throw new InvalidOperationException("Owned GO interface is unavailable or ambiguous.");
-        var nic = interfaces.Single(n => Guid.TryParse(n.Id, out var id) && id == owner.Value);
-        var channel = NativeWlanReadOnly.Channel(nic.Id);
-        var addresses=nic.GetIPProperties().UnicastAddresses.Where(a=>a.Address.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork &&
-            a.Address.GetAddressBytes()[0] is not (0 or 127 or 169)).ToArray();
-        byte[] mac=nic.GetPhysicalAddress().GetAddressBytes();
-        if(addresses.Length!=1 || mac.Length!=6 || channel is not {Error:0,Value:>0})throw new InvalidOperationException("Owned GO IP, MAC or channel is not ready.");
+        var nic = interfaces.Single(n => n.Id == owner.Value);
+        var addresses = nic.Addresses.Where(a => a.GetAddressBytes()[0] is not (0 or 127 or 169)).ToArray();
+        if (addresses.Length != 1 || nic.Mac.Length != 6 || wlan.Channel(owner.Value) is not { Error: 0, Value: > 0 } channel)
+            throw new InvalidOperationException("Owned GO IP, MAC or channel is not ready.");
         boundInterface = owner;
-        return new(){Ssid=ssid,Passphrase=password,Mac=string.Join(":",mac.Select(b=>b.ToString("X2"))),InterfaceId=nic.Id,Address=addresses[0].Address,Channel=channel.Value!.Value};
+        return new()
+        {
+            Ssid = ssid, Passphrase = password, Mac = string.Join(":", nic.Mac.Select(b => b.ToString("X2"))),
+            InterfaceId = nic.Id.ToString("B"), Address = addresses[0], Channel = channel.Value!.Value
+        };
     }
     internal async Task<PrivateConfiguration> WaitForConfigurationAsync(CancellationToken token)
     {
@@ -143,12 +153,13 @@ internal sealed class OwnedWifiDirectGroup : IAsyncDisposable
         if(Started || stopRequested)throw new InvalidOperationException("An owned group cannot be restarted.");
         // Only a port that came up with this publisher can carry its traffic.
         // Recheck ownership immediately before starting in case a hotspot won the race.
-        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
-        {
-            if (nic.OperationalStatus != OperationalStatus.Up) continue;
-            if (WifiDirectInterface.Read(nic).InUse) throw new BusyException();
-            if (Guid.TryParse(nic.Id, out var id)) previouslyUp.Add(id);
-        }
+        using (var wlan = new NativeWlanReadOnly())
+            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (nic.OperationalStatus != OperationalStatus.Up) continue;
+                if (WifiDirectInterface.Read(nic, wlan).InUse) throw new BusyException();
+                if (Guid.TryParse(nic.Id, out var id)) previouslyUp.Add(id);
+            }
         token.ThrowIfCancellationRequested();
         publisher.Start();
         await started.Task.WaitAsync(TimeSpan.FromSeconds(12),token);

@@ -12,14 +12,6 @@ internal static class FastInterfaceCheck
     private const int IfOperStatusUp = 1;
     private const int IpDadStatePreferred = 4;
 
-    [StructLayout(LayoutKind.Explicit, Size = 1352)]
-    internal struct MibIfRow2
-    {
-        [FieldOffset(0)] internal ulong InterfaceLuid;
-        [FieldOffset(8)] internal uint InterfaceIndex;
-        [FieldOffset(1156)] internal int OperStatus;
-    }
-
     internal static bool Exists(Guid interfaceId)
     {
         Guid guid = interfaceId;
@@ -43,7 +35,7 @@ internal static class FastInterfaceCheck
 
     internal static uint GetIpv4InterfaceMetric(ulong luid)
     {
-        var row = new WintunAdapter.MibIpInterfaceRow { Family = 2, InterfaceLuid = luid };
+        var row = new MibIpInterfaceRow { Family = 2, InterfaceLuid = luid };
         return GetIpInterfaceEntry(ref row) == 0 ? row.Metric : 0;
     }
 
@@ -62,7 +54,7 @@ internal static class FastInterfaceCheck
         if (ConvertInterfaceGuidToLuid(ref guid, out ulong luid) != 0) return false;
         var ifRow = new MibIfRow2 { InterfaceLuid = luid };
         if (GetIfEntry2(ref ifRow) != 0 || ifRow.OperStatus != IfOperStatusUp) return false;
-        var addrRow = new WintunAdapter.MibUnicastIpAddressRow
+        var addrRow = new MibUnicastIpAddressRow
         {
             AddressFamily = 2,
             Ipv4Address = BitConverter.ToUInt32(address.GetAddressBytes()),
@@ -82,7 +74,7 @@ internal static class FastInterfaceCheck
 
     private static bool IsUnicastPreferred(ulong luid, IPAddress address)
     {
-        var addrRow = new WintunAdapter.MibUnicastIpAddressRow
+        var addrRow = new MibUnicastIpAddressRow
         {
             AddressFamily = 2,
             Ipv4Address = BitConverter.ToUInt32(address.GetAddressBytes()),
@@ -94,6 +86,6 @@ internal static class FastInterfaceCheck
     [DllImport("iphlpapi.dll")] private static extern uint ConvertInterfaceGuidToLuid(ref Guid interfaceGuid, out ulong interfaceLuid);
     [DllImport("iphlpapi.dll", ExactSpelling = true)] private static extern unsafe uint ConvertInterfaceLuidToAlias(ref ulong interfaceLuid, char* interfaceAlias, nint length);
     [DllImport("iphlpapi.dll")] private static extern uint GetIfEntry2(ref MibIfRow2 row);
-    [DllImport("iphlpapi.dll")] private static extern uint GetIpInterfaceEntry(ref WintunAdapter.MibIpInterfaceRow row);
-    [DllImport("iphlpapi.dll")] private static extern uint GetUnicastIpAddressEntry(ref WintunAdapter.MibUnicastIpAddressRow row);
+    [DllImport("iphlpapi.dll")] private static extern uint GetIpInterfaceEntry(ref MibIpInterfaceRow row);
+    [DllImport("iphlpapi.dll")] private static extern uint GetUnicastIpAddressEntry(ref MibUnicastIpAddressRow row);
 }

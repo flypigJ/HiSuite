@@ -249,37 +249,8 @@ internal sealed class WintunAdapter : IDisposable
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void Release(IntPtr session,IntPtr packet);
     [UnmanagedFunctionPointer(CallingConvention.Winapi,SetLastError=true)] private delegate IntPtr Allocate(IntPtr session,uint length);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void Send(IntPtr session,IntPtr packet);
-    // Windows SDK x64 MIB_IPINTERFACE_ROW (size 168) and MIB_UNICASTIPADDRESS_ROW (size 80).
     // Setting DadTransmits = 0 before CreateUnicastIpAddressEntry skips the 1-3s tentative DAD delay
     // on this point-to-point Layer-3 Wintun adapter and avoids two external netsh.exe spawns.
-    [StructLayout(LayoutKind.Explicit, Size = 168)]
-    internal struct MibIpInterfaceRow
-    {
-        [FieldOffset(0)] internal ushort Family;
-        [FieldOffset(8)] internal ulong InterfaceLuid;
-        [FieldOffset(16)] internal uint InterfaceIndex;
-        [FieldOffset(44)] internal byte UseAutomaticMetric;
-        [FieldOffset(56)] internal uint DadTransmits;
-        [FieldOffset(144)] internal uint SitePrefixLength;
-        [FieldOffset(148)] internal uint Metric;
-        [FieldOffset(152)] internal uint NlMtu;
-        [FieldOffset(166)] internal byte DisableDefaultRoutes;
-    }
-
-    [StructLayout(LayoutKind.Explicit, Size = 80)]
-    internal struct MibUnicastIpAddressRow
-    {
-        [FieldOffset(0)] internal ushort AddressFamily;
-        [FieldOffset(4)] internal uint Ipv4Address;
-        [FieldOffset(32)] internal ulong InterfaceLuid;
-        [FieldOffset(40)] internal uint InterfaceIndex;
-        [FieldOffset(44)] internal int PrefixOrigin;
-        [FieldOffset(48)] internal int SuffixOrigin;
-        [FieldOffset(60)] internal byte OnLinkPrefixLength;
-        [FieldOffset(61)] internal byte SkipAsSource;
-        [FieldOffset(64)] internal int DadState;
-    }
-
     private static bool TryConfigureIpv4Fast(uint interfaceIndex, IPAddress address, bool internet)
     {
         try

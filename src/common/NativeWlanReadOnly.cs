@@ -26,12 +26,12 @@ internal readonly record struct WifiDirectInterface(Guid Id, WifiDirectRole Role
         _ => WifiDirectRole.Other
     };
 
-    internal static WifiDirectInterface Read(NetworkInterface nic)
+    internal static WifiDirectInterface Read(NetworkInterface nic, NativeWlanReadOnly wlan)
     {
         if (nic.OperationalStatus != OperationalStatus.Up || nic.NetworkInterfaceType != NetworkInterfaceType.Wireless80211 ||
             !Guid.TryParse(nic.Id, out var id) || id == Guid.Empty) return default;
-        var role = Identify(nic.Description, NativeWlanReadOnly.OperationMode(id));
-        return new(id, role, nic.Supports(NetworkInterfaceComponent.IPv4));
+        // The busy checks must see groups that do not support IPv4 yet.
+        return new(id, Identify(nic.Description, wlan.OperationMode(id)), nic.Supports(NetworkInterfaceComponent.IPv4));
     }
 
     internal static Guid? FindOwner(IEnumerable<WifiDirectInterface> current, IReadOnlySet<Guid> previouslyUp, Guid? bound)
@@ -49,44 +49,60 @@ internal readonly record struct WifiDirectInterface(Guid Id, WifiDirectRole Role
     internal static NetworkInterface? FindAssigned(Guid id, IPAddress address)
     {
         var nic = NetworkInterface.GetAllNetworkInterfaces().SingleOrDefault(n => Guid.TryParse(n.Id, out var value) && value == id);
-        return nic is not null && Read(nic).CanHost &&
+        using var wlan = new NativeWlanReadOnly();
+        return nic is not null && Read(nic, wlan).CanHost &&
             nic.GetIPProperties().UnicastAddresses.Any(a => a.Address.Equals(address)) ? nic : null;
     }
 }
 
-internal static class NativeWlanReadOnly
+// One short-lived handle per snapshot, including its WLAN role and channel queries.
+internal sealed class NativeWlanReadOnly : IDisposable
 {
+    private IntPtr handle;
     [DllImport("wlanapi.dll")] private static extern uint WlanOpenHandle(uint version, IntPtr reserved, out uint negotiated, out IntPtr handle);
     [DllImport("wlanapi.dll")] private static extern uint WlanCloseHandle(IntPtr handle, IntPtr reserved);
     [DllImport("wlanapi.dll")] private static extern uint WlanQueryInterface(IntPtr handle, in Guid id, uint opcode, IntPtr reserved, out uint size, out IntPtr data, out uint type);
     [DllImport("wlanapi.dll")] private static extern void WlanFreeMemory(IntPtr data);
     public sealed record Query(uint Error, uint? Value);
-    internal static uint? OperationMode(Guid id) => Read(id, 12).Value; // wlan_intf_opcode_current_operation_mode
+    internal uint? OperationMode(Guid id) => Read(id, 12).Value; // wlan_intf_opcode_current_operation_mode
+    internal Query Channel(Guid id) => Read(id, 8);
 
     public static Query Channel(string interfaceId)
     {
         if(!Guid.TryParse(interfaceId,out Guid id))return new(87,null);
-        return Read(id, 8);
+        using var wlan = new NativeWlanReadOnly();
+        return wlan.Channel(id);
     }
 
     internal static int? WifiDirectRssi(Guid ownedGroup)
     {
-        var sample = Read(ownedGroup, 0x10000102); // wlan_intf_opcode_rssi
+        using var wlan = new NativeWlanReadOnly();
+        var sample = wlan.Read(ownedGroup, 0x10000102); // wlan_intf_opcode_rssi
         if (sample.Error != 0 || sample.Value is not uint raw) return null;
         int dbm = unchecked((int)raw);
         return dbm is >= -126 and <= -1 ? dbm : null;
     }
 
-    private static Query Read(Guid id, uint opcode)
+    private Query Read(Guid id, uint opcode)
     {
-        uint error=WlanOpenHandle(2,IntPtr.Zero,out _,out IntPtr handle);
-        if(error!=0)return new(error,null);
+        if (handle == IntPtr.Zero)
+        {
+            uint open = WlanOpenHandle(2, IntPtr.Zero, out _, out var current);
+            if (open != 0) return new(open, null);
+            handle = current;
+        }
         IntPtr data=IntPtr.Zero;
         try
         {
-            error=WlanQueryInterface(handle,id,opcode,IntPtr.Zero,out uint size,out data,out _);
+            uint error=WlanQueryInterface(handle,id,opcode,IntPtr.Zero,out uint size,out data,out _);
             return new(error,error==0 && size==4 && data!=IntPtr.Zero?unchecked((uint)Marshal.ReadInt32(data)):null);
         }
-        finally {if(data!=IntPtr.Zero)WlanFreeMemory(data);WlanCloseHandle(handle,IntPtr.Zero);}
+        finally {if(data!=IntPtr.Zero)WlanFreeMemory(data);}
+    }
+
+    public void Dispose()
+    {
+        if (handle != IntPtr.Zero) WlanCloseHandle(handle, IntPtr.Zero);
+        handle = IntPtr.Zero;
     }
 }

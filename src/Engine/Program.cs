@@ -176,11 +176,10 @@ try
             return await WindowsRfcommTransport.ConnectAsync(address, SoftBusFrames.ServiceId, TimeSpan.FromSeconds(15), cancel.Token, preferredChannel: 0);
         }
     }
-    if (internetSharing)
-    {
-        // Overlap Wintun adapter creation, Bluetooth RFCOMM connect, and Wi-Fi Direct GO setup from t=0.
-        pendingBluetooth = ConnectPhoneAsync(cachedChannel);
-        preparedAdapter = Task.Run(async () =>
+    if (internetSharing) pendingBluetooth = ConnectPhoneAsync(cachedChannel);
+
+    Task<WintunAdapter> PrepareAdapterAsync() =>
+        Task.Run(async () =>
         {
             string? adapterName = null;
             string namePath = Path.Combine(state, "phone-name.txt");
@@ -211,7 +210,7 @@ try
             lock (startupStages) startupStages["adapter-prepared"] = Environment.TickCount64 - startTick;
             return adapter;
         }, cancel.Token);
-    }
+
     try
     {
         group = await OwnedWifiDirectGroup.CreateAsync(cancel.Token, allowLegacyEndpoint: true,
@@ -253,6 +252,9 @@ try
         boundBusiness = new TcpListener(direct.Address, firewall?.BusinessPort ?? 0);
         boundBusiness.Start(4);
         lock (startupStages) startupStages["direct-ready"] = Environment.TickCount64 - startTick;
+        // Avoid installing two adapters at once. Prepare the tunnel while
+        // the phone joins, before any default route can be set.
+        if (internetSharing) preparedAdapter = PrepareAdapterAsync();
         return options.GetValueOrDefault("p2p-profile","false") == "true"
             ? LocalP2pServiceProfile.FromBoundListeners(boundAuth, boundBusiness, direct.Mac) : null;
     }

@@ -1,5 +1,32 @@
 internal static class WifiDirectChecks
 {
+    // Run on a Windows host with a stable network. Call Native directly so a
+    // failed API or layout check cannot pass by silently using Managed twice.
+    internal static void CompareLiveInterfaces()
+    {
+        var original = Ipv4Adapter.Managed();
+        var active = Ipv4Adapter.Native();
+        if (original.Length == 0 || original.Length != active.Length)
+            throw new Exception("IPv4 adapter counts differ or no interfaces were found.");
+        foreach (var nic in original)
+        {
+            var live = active.Single(a => a.Id == nic.Id);
+            if (live.Index != nic.Index || live.Type != nic.Type || live.Name != nic.Name ||
+                live.Description != nic.Description || !live.Mac.SequenceEqual(nic.Mac) ||
+                !live.Addresses.ToHashSet().SetEquals(nic.Addresses))
+                throw new Exception("IPv4 adapter identity or address mismatch.");
+            foreach (var address in nic.Addresses)
+            {
+                var owner = Ipv4Adapter.AssignedOwner(nic.Id, address);
+                var expected = WifiDirectInterface.FindAssigned(nic.Id, address);
+                if ((expected != null) != owner.HasValue ||
+                    owner.HasValue && (owner.Value.Index != live.Index || owner.Value.Description != live.Description))
+                    throw new Exception("Wi-Fi Direct source validation mismatch.");
+            }
+        }
+        Console.WriteLine($"Matched {active.Length} live IPv4 adapters and their Wi-Fi Direct assignments.");
+    }
+
     internal static void Run(Action<bool, string> require)
     {
         static WifiDirectInterface Port(string name, uint? mode, bool ipv4 = true) =>

@@ -15,7 +15,12 @@ if (args.SequenceEqual(new[] { "--inventory" }))
         return 3;
     }
 }
-if (args.Length != 0) throw new ArgumentException("Expected no arguments for offline checks, or --inventory for the installed Npcap inventory.");
+if (args is ["--check-interfaces"])
+{
+    WifiDirectChecks.CompareLiveInterfaces();
+    return 0;
+}
+if (args.Length != 0) throw new ArgumentException("Expected no arguments for offline checks, --inventory or --check-interfaces.");
 int checks = 0;
 void Require(bool value, string name) { if (!value) throw new Exception(name); checks++; }
 void Reject(Action action, string name)
@@ -29,32 +34,38 @@ var ownIp = IPAddress.Parse("192.0.2.1"); var peerIp = IPAddress.Parse("192.0.2.
 Require(PacketCodec.Checksum(Convert.FromHexString("0001f203f4f5f6f7")) == 0x220d, "RFC 1071 checksum example");
 Require(PacketCodec.Checksum(new byte[] { 1 }) == 0xfeff, "Odd-length checksum");
 Require(Marshal.SizeOf<NpcapSession.PacketHeader>() == 16, "Windows pcap header ABI");
-Require(Marshal.SizeOf<WintunAdapter.MibIpInterfaceRow>() == 168 &&
-    Marshal.OffsetOf<WintunAdapter.MibIpInterfaceRow>(nameof(WintunAdapter.MibIpInterfaceRow.Family)) == 0 &&
-    Marshal.OffsetOf<WintunAdapter.MibIpInterfaceRow>(nameof(WintunAdapter.MibIpInterfaceRow.InterfaceLuid)) == 8 &&
-    Marshal.OffsetOf<WintunAdapter.MibIpInterfaceRow>(nameof(WintunAdapter.MibIpInterfaceRow.InterfaceIndex)) == 16 &&
-    Marshal.OffsetOf<WintunAdapter.MibIpInterfaceRow>(nameof(WintunAdapter.MibIpInterfaceRow.UseAutomaticMetric)) == 44 &&
-    Marshal.OffsetOf<WintunAdapter.MibIpInterfaceRow>(nameof(WintunAdapter.MibIpInterfaceRow.DadTransmits)) == 56 &&
-    Marshal.OffsetOf<WintunAdapter.MibIpInterfaceRow>(nameof(WintunAdapter.MibIpInterfaceRow.SitePrefixLength)) == 144 &&
-    Marshal.OffsetOf<WintunAdapter.MibIpInterfaceRow>(nameof(WintunAdapter.MibIpInterfaceRow.Metric)) == 148 &&
-    Marshal.OffsetOf<WintunAdapter.MibIpInterfaceRow>(nameof(WintunAdapter.MibIpInterfaceRow.NlMtu)) == 152 &&
-    Marshal.OffsetOf<WintunAdapter.MibIpInterfaceRow>(nameof(WintunAdapter.MibIpInterfaceRow.DisableDefaultRoutes)) == 166,
+Require(Marshal.SizeOf<MibIpInterfaceRow>() == 168 &&
+    Marshal.OffsetOf<MibIpInterfaceRow>(nameof(MibIpInterfaceRow.Family)) == 0 &&
+    Marshal.OffsetOf<MibIpInterfaceRow>(nameof(MibIpInterfaceRow.InterfaceLuid)) == 8 &&
+    Marshal.OffsetOf<MibIpInterfaceRow>(nameof(MibIpInterfaceRow.InterfaceIndex)) == 16 &&
+    Marshal.OffsetOf<MibIpInterfaceRow>(nameof(MibIpInterfaceRow.UseAutomaticMetric)) == 44 &&
+    Marshal.OffsetOf<MibIpInterfaceRow>(nameof(MibIpInterfaceRow.DadTransmits)) == 56 &&
+    Marshal.OffsetOf<MibIpInterfaceRow>(nameof(MibIpInterfaceRow.SitePrefixLength)) == 144 &&
+    Marshal.OffsetOf<MibIpInterfaceRow>(nameof(MibIpInterfaceRow.Metric)) == 148 &&
+    Marshal.OffsetOf<MibIpInterfaceRow>(nameof(MibIpInterfaceRow.NlMtu)) == 152 &&
+    Marshal.OffsetOf<MibIpInterfaceRow>(nameof(MibIpInterfaceRow.DisableDefaultRoutes)) == 166,
     "Windows x64 MIB_IPINTERFACE_ROW ABI");
-Require(Marshal.SizeOf<WintunAdapter.MibUnicastIpAddressRow>() == 80 &&
-    Marshal.OffsetOf<WintunAdapter.MibUnicastIpAddressRow>(nameof(WintunAdapter.MibUnicastIpAddressRow.AddressFamily)) == 0 &&
-    Marshal.OffsetOf<WintunAdapter.MibUnicastIpAddressRow>(nameof(WintunAdapter.MibUnicastIpAddressRow.Ipv4Address)) == 4 &&
-    Marshal.OffsetOf<WintunAdapter.MibUnicastIpAddressRow>(nameof(WintunAdapter.MibUnicastIpAddressRow.InterfaceLuid)) == 32 &&
-    Marshal.OffsetOf<WintunAdapter.MibUnicastIpAddressRow>(nameof(WintunAdapter.MibUnicastIpAddressRow.InterfaceIndex)) == 40 &&
-    Marshal.OffsetOf<WintunAdapter.MibUnicastIpAddressRow>(nameof(WintunAdapter.MibUnicastIpAddressRow.PrefixOrigin)) == 44 &&
-    Marshal.OffsetOf<WintunAdapter.MibUnicastIpAddressRow>(nameof(WintunAdapter.MibUnicastIpAddressRow.SuffixOrigin)) == 48 &&
-    Marshal.OffsetOf<WintunAdapter.MibUnicastIpAddressRow>(nameof(WintunAdapter.MibUnicastIpAddressRow.OnLinkPrefixLength)) == 60 &&
-    Marshal.OffsetOf<WintunAdapter.MibUnicastIpAddressRow>(nameof(WintunAdapter.MibUnicastIpAddressRow.SkipAsSource)) == 61 &&
-    Marshal.OffsetOf<WintunAdapter.MibUnicastIpAddressRow>(nameof(WintunAdapter.MibUnicastIpAddressRow.DadState)) == 64,
+Require(Marshal.SizeOf<MibUnicastIpAddressRow>() == 80 &&
+    Marshal.OffsetOf<MibUnicastIpAddressRow>(nameof(MibUnicastIpAddressRow.AddressFamily)) == 0 &&
+    Marshal.OffsetOf<MibUnicastIpAddressRow>(nameof(MibUnicastIpAddressRow.Ipv4Address)) == 4 &&
+    Marshal.OffsetOf<MibUnicastIpAddressRow>(nameof(MibUnicastIpAddressRow.InterfaceLuid)) == 32 &&
+    Marshal.OffsetOf<MibUnicastIpAddressRow>(nameof(MibUnicastIpAddressRow.InterfaceIndex)) == 40 &&
+    Marshal.OffsetOf<MibUnicastIpAddressRow>(nameof(MibUnicastIpAddressRow.PrefixOrigin)) == 44 &&
+    Marshal.OffsetOf<MibUnicastIpAddressRow>(nameof(MibUnicastIpAddressRow.SuffixOrigin)) == 48 &&
+    Marshal.OffsetOf<MibUnicastIpAddressRow>(nameof(MibUnicastIpAddressRow.OnLinkPrefixLength)) == 60 &&
+    Marshal.OffsetOf<MibUnicastIpAddressRow>(nameof(MibUnicastIpAddressRow.SkipAsSource)) == 61 &&
+    Marshal.OffsetOf<MibUnicastIpAddressRow>(nameof(MibUnicastIpAddressRow.DadState)) == 64,
     "Windows x64 MIB_UNICASTIPADDRESS_ROW ABI");
-Require(Marshal.SizeOf<FastInterfaceCheck.MibIfRow2>() == 1352 &&
-    Marshal.OffsetOf<FastInterfaceCheck.MibIfRow2>(nameof(FastInterfaceCheck.MibIfRow2.InterfaceLuid)) == 0 &&
-    Marshal.OffsetOf<FastInterfaceCheck.MibIfRow2>(nameof(FastInterfaceCheck.MibIfRow2.InterfaceIndex)) == 8 &&
-    Marshal.OffsetOf<FastInterfaceCheck.MibIfRow2>(nameof(FastInterfaceCheck.MibIfRow2.OperStatus)) == 1156,
+Require(Marshal.SizeOf<MibIfRow2>() == 1352 &&
+    Marshal.OffsetOf<MibIfRow2>(nameof(MibIfRow2.InterfaceLuid)) == 0 &&
+    Marshal.OffsetOf<MibIfRow2>(nameof(MibIfRow2.InterfaceIndex)) == 8 &&
+    Marshal.OffsetOf<MibIfRow2>(nameof(MibIfRow2.InterfaceGuid)) == 12 &&
+    Marshal.OffsetOf<MibIfRow2>(nameof(MibIfRow2.Alias)) == 28 &&
+    Marshal.OffsetOf<MibIfRow2>(nameof(MibIfRow2.Description)) == 542 &&
+    Marshal.OffsetOf<MibIfRow2>(nameof(MibIfRow2.PhysicalAddressLength)) == 1056 &&
+    Marshal.OffsetOf<MibIfRow2>(nameof(MibIfRow2.PhysicalAddress)) == 1060 &&
+    Marshal.OffsetOf<MibIfRow2>(nameof(MibIfRow2.Type)) == 1128 &&
+    Marshal.OffsetOf<MibIfRow2>(nameof(MibIfRow2.OperStatus)) == 1156,
     "Windows x64 MIB_IF_ROW2 ABI");
 Require(Marshal.SizeOf<TunnelRoutes.Row>() == 104 &&
     Marshal.OffsetOf<TunnelRoutes.Row>(nameof(TunnelRoutes.Row.NextHopFamily)) == 44 &&
@@ -158,6 +169,14 @@ int natChecks = NatChecks.Run();
 var wlan = Guid.NewGuid();
 var wired = Guid.NewGuid();
 var candidates = new Dictionary<Guid, bool> { [wlan] = true };
+static bool UnexpectedQuery(Guid id) => throw new Exception("Manual selection waited for a network profile.");
+Require(InternetSelection.Evaluate(candidates, UnexpectedQuery, RoutePreference.Wifi, true) == AlternativeInternet.Unknown &&
+    InternetSelection.Evaluate(candidates, UnexpectedQuery, RoutePreference.Phone, true) == AlternativeInternet.Unknown &&
+    InternetSelection.Evaluate([], UnexpectedQuery, RoutePreference.Phone, false) == AlternativeInternet.None,
+    "Explicit routes must skip optional profile lookups and distinguish no default for phone DNS");
+Require(InternetSelection.Evaluate(candidates, _ => true, RoutePreference.Auto, true) == AlternativeInternet.LimitedWifi &&
+    InternetSelection.Evaluate(candidates, _ => true, RoutePreference.Wifi, false) == AlternativeInternet.LimitedWifi,
+    "Automatic and lost-Wi-Fi fallback still evaluate the active network");
 Require(InternetSelection.RestrictedWifi(candidates, id => id == wlan) &&
     !InternetSelection.RestrictedWifi(candidates, id => id == wired) &&
     !InternetSelection.RestrictedWifi(new() { [wired] = false }, _ => true) &&

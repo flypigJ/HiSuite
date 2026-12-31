@@ -19,9 +19,9 @@ public sealed class AssignedP2pSource : AssignedSharingSource
     public static AssignedP2pSource FromCurrentInterface(Guid interfaceId,IPAddress actualGoAddress)
     {
         TcpDirectProtocol.ValidateAddress(actualGoAddress);
-        var nic = WifiDirectInterface.FindAssigned(interfaceId, actualGoAddress) ??
+        var nic = Ipv4Adapter.AssignedOwner(interfaceId, actualGoAddress) ??
             throw new InvalidOperationException("The owned P2P source address is not actually assigned.");
-        return new(interfaceId, actualGoAddress, nic.GetIPProperties().GetIPv4Properties().Index, nic.Description);
+        return new(interfaceId, actualGoAddress, nic.Index, nic.Description);
     }
 }
 /// <summary>Actual preferred Internet source on the specifically owned, authenticated WLAN association.</summary>

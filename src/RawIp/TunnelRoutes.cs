@@ -202,8 +202,8 @@ internal static class TunnelRoutes
     [DllImport("iphlpapi.dll")] private static extern uint SetInterfaceDnsSettings(Guid adapter, ref DnsSettings settings);
     [DllImport("iphlpapi.dll")] private static extern uint ConvertInterfaceGuidToLuid(ref Guid guid, out ulong luid);
     [DllImport("iphlpapi.dll")] private static extern uint ConvertInterfaceLuidToIndex(ref ulong luid, out uint index);
-    [DllImport("iphlpapi.dll")] private static extern uint GetIpInterfaceEntry(ref WintunAdapter.MibIpInterfaceRow row);
-    [DllImport("iphlpapi.dll")] private static extern uint SetIpInterfaceEntry(ref WintunAdapter.MibIpInterfaceRow row);
+    [DllImport("iphlpapi.dll")] private static extern uint GetIpInterfaceEntry(ref MibIpInterfaceRow row);
+    [DllImport("iphlpapi.dll")] private static extern uint SetIpInterfaceEntry(ref MibIpInterfaceRow row);
 
     /// <summary>
     /// Maintains a companion 0.0.0.0/0 -> peer route on the owned Wi-Fi Direct GO interface (IF_TYPE_IEEE80211 = 71)
@@ -234,7 +234,7 @@ internal static class TunnelRoutes
                 ConvertInterfaceLuidToIndex(ref luid, out uint idx) == 0)
             {
                 InterfaceIndex = idx;
-                var row = new WintunAdapter.MibIpInterfaceRow { Family = 2, InterfaceLuid = luid };
+                var row = new MibIpInterfaceRow { Family = 2, InterfaceLuid = luid };
                 if (GetIpInterfaceEntry(ref row) == 0)
                 {
                     originalMetricCaptured = true;
@@ -257,7 +257,7 @@ internal static class TunnelRoutes
             {
                 if (needLowIfMetric != interfaceMetricOverridden && originalMetricCaptured)
                 {
-                    var row = new WintunAdapter.MibIpInterfaceRow { Family = 2, InterfaceLuid = luid };
+                    var row = new MibIpInterfaceRow { Family = 2, InterfaceLuid = luid };
                     if (GetIpInterfaceEntry(ref row) == 0)
                     {
                         row.SitePrefixLength = 0;
@@ -319,7 +319,7 @@ internal static class TunnelRoutes
             {
                 if (interfaceMetricOverridden && originalMetricCaptured)
                 {
-                    var row = new WintunAdapter.MibIpInterfaceRow { Family = 2, InterfaceLuid = luid };
+                    var row = new MibIpInterfaceRow { Family = 2, InterfaceLuid = luid };
                     if (GetIpInterfaceEntry(ref row) == 0)
                     {
                         row.SitePrefixLength = 0;

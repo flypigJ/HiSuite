@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../common/NativeWlanReadOnly.cs" />
+    <Compile Include="../common/Ipv4Adapter.cs" />
     <Compile Include="../Identity/IndependentIdentityStore.cs" Link="IndependentIdentityStore.cs" />
     <Compile Include="../Identity/IndependentBindingStore.cs" Link="IndependentBindingStore.cs" />
     <Compile Include="../Identity/PinInput.cs" Link="PinInput.cs" />

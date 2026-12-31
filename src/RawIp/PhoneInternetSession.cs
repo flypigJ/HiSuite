@@ -131,9 +131,12 @@ public static class PhoneInternetSession
                 {
                     try
                     {
-                        var snapshot = InternetSelection.Inspect(link.InterfaceId, tun.InterfaceIndex, restrictedWifi);
-                        wifiConnected = snapshot.Wifi.Count > 0;
                         var pref = ReadRoutePreference(routePath);
+                        var snapshot = InternetSelection.Inspect(link.InterfaceId, tun.InterfaceIndex, restrictedWifi, pref);
+                        // A network refresh can outlive a click. Never apply
+                        // the old mode or clear a newer choice on Wi-Fi loss.
+                        if (ReadRoutePreference(routePath) != pref) continue;
+                        wifiConnected = snapshot.Wifi.Count > 0;
                         if (pref == RoutePreference.Wifi && !wifiConnected)
                         {
                             pref = RoutePreference.Auto;
