@@ -15,6 +15,10 @@
 </p>
 
 <p align="center">
+  本项目处于早期阶段，可能遇到各种兼容性问题，请提交 <a href="https://github.com/flypigJ/commshare/issues/new">Issue</a> 或 <a href="https://github.com/flypigJ/commshare/compare">PR</a>。
+</p>
+
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/flypigJ/commshare/main/docs/images/panel-dark.png">
     <img src="https://raw.githubusercontent.com/flypigJ/commshare/main/docs/images/panel-light.png" width="268" hspace="8" vspace="4" alt="托盘面板已选中移动数据，电脑正通过手机上网">

@@ -15,6 +15,10 @@
 </p>
 
 <p align="center">
+  CommShare is still in early development. If you run into compatibility problems, please <a href="https://github.com/flypigJ/commshare/issues/new">open an issue</a> or <a href="https://github.com/flypigJ/commshare/compare">submit a pull request</a>.
+</p>
+
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/flypigJ/commshare/main/docs/images/panel-dark.png">
     <img src="https://raw.githubusercontent.com/flypigJ/commshare/main/docs/images/panel-light.png" width="268" hspace="8" vspace="4" alt="CommShare tray panel with Mobile data selected">
