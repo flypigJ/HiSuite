@@ -207,16 +207,11 @@ inline constexpr wchar_t pageXaml[] = LR"xml(
         <RowDefinition Height="*"/><RowDefinition Height="1"/><RowDefinition Height="46"/>
     </Grid.RowDefinitions>
     <Grid Margin="12,0,16,0">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition/><ColumnDefinition Width="48"/></Grid.ColumnDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition/></Grid.ColumnDefinitions>
         <Button x:Name="Back" AutomationProperties.Name="返回快速设置" Height="34" VerticalAlignment="Center">
             <TextBlock FontFamily="Segoe Fluent Icons" FontSize="16" Text="&#xE72B;" TextAlignment="Center"/>
         </Button>
         <TextBlock Text="移动数据" FontWeight="SemiBold" Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"/>
-        <Button x:Name="Toggle" Grid.Column="2" AutomationProperties.Name="移动数据开关" Height="34" VerticalAlignment="Center">
-            <Grid x:Name="Track" Width="40" Height="20" CornerRadius="10" BorderThickness="1">
-                <Border x:Name="Knob" Width="12" Height="12" CornerRadius="6" HorizontalAlignment="Left" Margin="3,0"/>
-            </Grid>
-        </Button>
     </Grid>
     <Border Grid.Row="1" x:Name="LineTop"/>
     <Grid x:Name="Card" Grid.Row="2" Margin="12,10,12,4" CornerRadius="6">
@@ -366,24 +361,13 @@ class TileView {
     }
 
     void renderPage(Palette const& p) {
-        bool on = state.active(), ready = state.ready();
+        bool ready = state.ready();
         auto ink = brush(p.ink), accent = brush(p.accent), dim = brush(p.dim);
         background.Background(brush(p.base));
         node<C::Grid>(page,L"Card").Background(dim);
         for (auto name : {L"LineCard",L"LineTop",L"LineBottom"})
             node<C::Border>(page,name).Background(brush(p.stroke));
         node<C::Button>(page,L"Back").Foreground(ink);
-        auto track = node<C::Grid>(page,L"Track");
-        track.BorderThickness(on ? X::Thickness{0,0,0,0} : X::Thickness{1,1,1,1});
-        track.Background(on ? accent : brush({0,0,0,0}));
-        track.BorderBrush(on ? accent : ink);
-        auto knob = node<C::Border>(page,L"Knob");
-        knob.Margin(on ? X::Thickness{4,0,4,0} : X::Thickness{3,0,3,0});
-        knob.Background(on ? brush(p.onAccent) : ink);
-        knob.HorizontalAlignment(on ? X::HorizontalAlignment::Right : X::HorizontalAlignment::Left);
-        auto toggle = node<C::Button>(page,L"Toggle");
-        toggle.IsEnabled(!state.busy());
-        Auto::SetName(toggle, on ? L"关闭移动数据" : state.phase == Phase::Connecting ? L"取消连接" : L"开启移动数据");
         auto dot = node<C::Border>(page,L"Connected");
         dot.Visibility(visible(ready || state.phase == Phase::Connecting));
         dot.BorderBrush(dim);
@@ -429,7 +413,6 @@ class TileView {
         background = C::Grid();
         page = markup(pageXaml);
         bind(page,L"Back",[this]{ close(true); });
-        bind(page,L"Toggle",[this]{ switchTile(); });
         bind(page,L"Automatic",[this]{ request(Command::Auto); });
         bind(page,L"Wifi",[this]{ request(Command::Wifi); });
         bind(page,L"Mobile",[this]{ request(Command::Phone); });

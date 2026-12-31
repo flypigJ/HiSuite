@@ -122,6 +122,8 @@ static void test(C::Grid const& root, C::GridViewItem const& startupItem) {
     require(last==Command::Disable,"switch");
     invokeButton(view.item,L"MoreButton");
     require(view.expanded(),"open details");
+    require(named(root,L"Back") && !named(root,L"Toggle") && !named(root,L"Track") && !named(root,L"Knob"),
+        "the detail header must only offer Back");
     capture(root,"details.bmp");
     auto icon = named(root,L"PhoneIcon").as<C::Image>();
     auto originalIcon = icon.Source();
@@ -144,7 +146,9 @@ static void test(C::Grid const& root, C::GridViewItem const& startupItem) {
     invokeButton(root,L"Mobile"); require(last==Command::Phone,"mobile");
     invokeButton(root,L"Action"); require(last==Command::Stop,"stop");
     view.update(get<Snapshot>("off.bin"));
-    invokeButton(root,L"Toggle"); require(last==Command::Enable,"enable");
+    require(!named(root,L"Toggle") && named(root,L"ActionLabel").as<C::TextBlock>().Text()==L"开始共享",
+        "idle page must offer the footer action without a second switch");
+    invokeButton(root,L"Action"); require(last==Command::Enable,"enable from footer");
     capture(root,"idle.bmp");
     view.update(get<Snapshot>("download.bin"));
     root.RequestedTheme(X::ElementTheme::Light);
