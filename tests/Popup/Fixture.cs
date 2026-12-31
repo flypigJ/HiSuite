@@ -44,10 +44,11 @@ namespace CommShare.Desktop
             Path.Combine(ProductStorage.PreparedSession, $"{currentId:N}.progress.json"), new { stage });
         internal static void Finish() => ProductStorage.WriteJson(
             Path.Combine(ProductStorage.PreparedSession, "current.json"), new { id = currentId.ToString("N"), phase = "stopped" });
-        internal static void Fail(string stage, int? phoneResult, string action = "sharing")
+        internal static void Fail(string stage, int? phoneResult, string action = "sharing", string? validationIssue = null)
         {
             ProductStorage.WriteJson(Path.Combine(ProductStorage.PreparedSession, $"{currentId:N}.report.json"),
-                new { failureStage = stage, phoneResult });
+                new { failureStage = validationIssue is null ? stage : null, phoneResult,
+                    authentication = new { outcome = stage, validationIssue } });
             ProductStorage.WriteJson(Path.Combine(ProductStorage.PreparedSession, "current.json"),
                 new { id = currentId.ToString("N"), phase = "failed", action });
         }

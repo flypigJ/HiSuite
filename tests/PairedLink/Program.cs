@@ -56,6 +56,12 @@ byte[] v3Node = JsonSerializer.SerializeToUtf8Bytes(new
 var validatedV3 = BrNodeInfoCodec.ValidatePeerNodeInfo(v3Node, peerId, 3, 100, false, udidShort, synthAccountHash);
 if (!validatedV3.DeviceIdMatches || !validatedV3.NetworkIdPresent || validatedV3.AuthVersion != 3)
     throw new Exception("authVersion 3 NodeInfo validation failed.");
+try
+{
+    BrNodeInfoCodec.ValidatePeerNodeInfo(v3Node, peerId, 3, 100, true, udidShort, synthAccountHash);
+    throw new Exception("A local requirement for verified device attestation must fail closed.");
+}
+catch (NotSupportedException) { }
 byte[] peerProof = SameAccountTrustStore.ComputeTagFromAccountHashHex(synthAccountHash, localId, peerId, "02:11:22:33:44:55");
 byte[] localProof = HMACSHA256.HashData(SHA256.HashData(Encoding.ASCII.GetBytes(synthAccount.ToString())),
     SameAccountTrustStore.BuildContext(localId, peerId, "02:11:22:33:44:55"));
@@ -80,6 +86,8 @@ static async Task Exchange(string first, string? next, bool wrongKey = false)
     Ed25519.GeneratePublicKey(peerSeed, 0, peerKey, 0);
     var binding = new IndependentBinding(1, IndependentBindingStore.EcSpekeProtocol, "current", "test", "owner",
         own.DeviceId, ownSeed, ownKey, Encoding.UTF8.GetBytes(peer), peerKey, 0, peer, DateTimeOffset.UtcNow);
+    if (first == "current" && !wrongKey)
+        await NodeInfoChecks.RunAsync(own, binding, peerSeed);
     using var time = new CancellationTokenSource(TimeSpan.FromSeconds(6));
     using var listener = new TcpListener(IPAddress.Loopback, 0);
     listener.Start();
@@ -113,8 +121,10 @@ static async Task Exchange(string first, string? next, bool wrongKey = false)
         if (reply.GetProperty("groupErrorMsg").GetInt32() != 0x8080 || reply.GetProperty("authForm").GetInt32() != form)
             throw new Exception("Unexpected group response");
     }
-    await Send(AuthConversation.DeviceIdentityDataType, 1, JsonSerializer.SerializeToUtf8Bytes(
-        new { TECmd = "retAuthInfo", TEData = uuid, TEDeviceId = peer }));
+    bool requestsCertificate = first == "current";
+    await Send(AuthConversation.DeviceIdentityDataType, 1, requestsCertificate
+        ? NodeInfoChecks.Identity(peer, uuid, true)
+        : JsonSerializer.SerializeToUtf8Bytes(new { TECmd = "retAuthInfo", TEData = uuid, TEDeviceId = peer }));
     await Receive();
     await Send(AuthConversation.HiChainDataType, 3, JsonSerializer.SerializeToUtf8Bytes(new { authForm = 1, step = 0, alternative = first }));
     await CheckDeclined(1);
@@ -146,7 +156,8 @@ static async Task Exchange(string first, string? next, bool wrongKey = false)
     byte[] key = fresh.VerifyServerConfirm(Decode((await Receive()).Payload));
     var node = await Receive();
     BrNodeInfoCodec.ValidatePeerNodeInfo(SoftBusSessionCipher.Decrypt(key, seq, node.Payload), own.DeviceId);
-    await Send(AuthConversation.DeviceInfoDataType, 5, SoftBusSessionCipher.Encrypt(key, seq, BrNodeInfoCodec.CreateOwnNodeInfo(peer).Payload));
+    byte[] peerNode = requestsCertificate ? NodeInfoChecks.Node(peer) : BrNodeInfoCodec.CreateOwnNodeInfo(peer).Payload;
+    await Send(AuthConversation.DeviceInfoDataType, 5, SoftBusSessionCipher.Encrypt(key, seq, peerNode));
     await Receive();
     await Send(AuthConversation.CloseAckDataType, 0, [0]);
     await Send(WifiDirectNegotiation.ConnectionDataType, 15, SoftBusSessionCipher.Encrypt(key, seq,

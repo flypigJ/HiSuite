@@ -1198,6 +1198,7 @@ internal sealed class SharingWindow : Form
             $"{session:N}.status.json"))) ?? Usage;
         var report = ProductStorage.ReadJson(Path.Combine(ProductStorage.PreparedSession, $"{session:N}.report.json"));
         string? failedAt = Value(report, "failureStage");
+        string? validationIssue = null;
         if (failedAt is null && report is { ValueKind: JsonValueKind.Object } json &&
             json.TryGetProperty("error", out var error) && Value(error, "method") == "Connect")
             failedAt = Value(error, "socketError") == nameof(SocketError.AddressAlreadyInUse) ? "bluetooth-busy" : "bluetooth";
@@ -1208,7 +1209,10 @@ internal sealed class SharingWindow : Form
         if (needsPairing) failedAt = trust;
         else if (failedAt is null && action == "sharing" && report is { ValueKind: JsonValueKind.Object } result &&
             result.TryGetProperty("authentication", out var authentication))
+        {
             failedAt = Value(authentication, "outcome");
+            validationIssue = Value(authentication, "validationIssue");
+        }
         signals?.Dispose();
         signals = null;
         session = null;
@@ -1246,6 +1250,9 @@ internal sealed class SharingWindow : Form
                 "proof-failed" => "身份验证失败，请核对手机",
                 "group-unavailable" => "手机未提供当前配对记录",
                 "direct-authentication" => "Wi-Fi 直连验证未完成",
+                _ when validationIssue == "peer-certificate-chain" => "暂不支持验证手机设备证书",
+                _ when validationIssue == "unnegotiated-compression" => "手机设备信息压缩格式不兼容",
+                _ when validationIssue == "missing-peer-ack" => "未收到手机的设备验证确认",
                 "AuthenticationDeadline" or "PeerClosed" or "BrControlStoppedAuthentication" => "身份验证中断，请重试",
                 "UnsupportedPeerValidationRequirement" => "暂不支持此认证方式",
                 "direct-busy" => "Wi-Fi 直连被占用，请结束投屏或热点",

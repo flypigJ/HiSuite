@@ -11,7 +11,7 @@ public sealed record WifiDirectProbeResult(bool Success, bool RequestSent, bool 
 /// <summary>A bounded, read-only command30 query; does not advertise Wi-Fi capability, create a group or enable cellular sharing.</summary>
 public static class WifiDirectInterfaceProbe
 {
-    public static async Task<WifiDirectProbeResult> RunAsync(WindowsRfcommTransport transport, byte[] key, long authSeq,
+    public static async Task<WifiDirectProbeResult> RunAsync(ISessionProbeTransport transport, byte[] key, long authSeq,
         BrControl control, DateTimeOffset? referenceRetryAt, CancellationToken cancellationToken, string? captureDirectory = null)
     {
         var events = new List<object>(); var watch = Stopwatch.StartNew();

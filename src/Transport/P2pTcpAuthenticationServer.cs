@@ -56,7 +56,7 @@ public static class P2pTcpAuthenticationServer
     {
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);deadline.CancelAfter(TimeSpan.FromSeconds(20));
         var events=new List<object>();bool matched=false,proof=false,ownProofSent=false,node=false,close=false,handshake=false;
-        long authSeq=0,outerSeq=1;byte[] key=[];int peerVersion=0;int? peerUser=null;string? udidHash=null,accountHash=null;
+        long authSeq=0,outerSeq=1;byte[] key=[];PeerNodeInfoClaims? claims=null;
         bool proofFailed = false;
         string outcome="AwaitingP2pIdentity";System.Net.IPAddress? peerAddress=null;string? peerMac=null;object? continued=null;
         using var crypto=new HiChainPskEcV1Server(binding.OwnEd25519Seed,binding.PeerPublicKey,Encoding.UTF8.GetBytes(own.DeviceId),binding.PeerAuthId,binding.GroupId);
@@ -92,11 +92,8 @@ public static class P2pTcpAuthenticationServer
                     if(root.GetProperty("TECmd").GetString()!="retAuthInfo" ||
                         !string.Equals(root.GetProperty("TEDeviceId").GetString(),binding.PeerConnDeviceId,StringComparison.OrdinalIgnoreCase) ||
                         root.GetProperty("TEData").GetString()!=expectedPeerUuid)throw new CryptographicException("P2P identity is not the authenticated paired peer.");
-                    if(root.TryGetProperty("IS_NEED_PACK_CERT",out var cert) && cert.GetBoolean())throw new NotSupportedException("P2P peer requires certificate validation.");
-                    peerVersion=root.TryGetProperty("authVersion",out var v)?v.GetInt32():0;
-                    if(peerVersion is <0 or >3)throw new NotSupportedException("Unsupported P2P authentication version.");
-                    peerUser=root.TryGetProperty("USERID",out var user)?user.GetInt32():null;
-                    udidHash=root.TryGetProperty("UDID_SHORT_HASH",out var uh)?uh.GetString():null;accountHash=root.TryGetProperty("accountHash",out var ah)?ah.GetString():null;
+                    claims = new PeerNodeInfoClaims(root);
+                    events.Add(new { kind = "P2pPeerProfile", claims.AuthVersion, claims.RequestsLocalCertificate });
                     authSeq=inner.Sequence;matched=true;
                     byte[] identity=AuthConversation.CreateIdentityPayload(own.DeviceId,own.SoftBusUuid);
                     await Send(0xFFFF0003,1,identity,flag:1);outcome="P2pIdentityMatched";continue;
@@ -157,13 +154,17 @@ public static class P2pTcpAuthenticationServer
                 }
                 else if(inner.DataType==0xFFFF0002 && inner.Module==5)
                 {
-                    if(!proof || node)throw new InvalidDataException("P2P NodeInfo out of order.");
+                    if(claims is null || !proof || node)throw new InvalidDataException("P2P NodeInfo out of order.");
                     byte[] plain=SoftBusSessionCipher.Decrypt(key,authSeq,inner.Payload);
-                    try{BrNodeInfoCodec.ValidatePeerNodeInfo(plain,binding.PeerConnDeviceId,peerVersion,peerUser,false,udidHash,accountHash);node=true;}
+                    try{claims.Validate(plain,binding.PeerConnDeviceId);node=true;}
                     finally{CryptographicOperations.ZeroMemory(plain);}
                     await Send(0xFFFF0005,0,[0]);outcome="P2pNodeInfoVerified";
                 }
-                else if(inner.DataType==0xFFFF0005 && inner.Module==0 && inner.Payload.AsSpan().SequenceEqual(new byte[]{0}))close=true;
+                else if(inner.DataType==0xFFFF0005 && inner.Module==0 && inner.Payload.AsSpan().SequenceEqual(new byte[]{0}))
+                {
+                    if (!proof || !ownProofSent || close) throw new InvalidDataException("Unexpected P2P NodeInfo acknowledgement.");
+                    close = true;
+                }
                 else throw new NotSupportedException("Unsupported P2P authentication message.");
             }
             if(matched && proof && ownProofSent && node && close && handshake && continuation is not null)

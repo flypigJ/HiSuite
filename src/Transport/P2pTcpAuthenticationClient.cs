@@ -31,7 +31,7 @@ public static class P2pTcpAuthenticationClient
             usingAccountPake = true;
         }
         long authSequence=P2pAuthSequence.New(P2pAuthRole.Client),nextOuter=2;byte[] key=[];var events=new List<object>();
-        bool identity=false,proof=false,ownProof=false,ownNode=false,node=false,ownClose=false,close=false,handshake=false;int version=0;int? user=null;string? udid=null,account=null;AuthenticationFrame? pendingNode=null;object? continued=null;string stage="ClientIdentity",outcome="P2pClientAuthenticationPending";
+        bool identity=false,proof=false,ownProof=false,ownNode=false,node=false,ownClose=false,close=false,handshake=false;PeerNodeInfoClaims? claims=null;AuthenticationFrame? pendingNode=null;object? continued=null;string stage="ClientIdentity",outcome="P2pClientAuthenticationPending";
         async Task Send(uint type,int module,byte[] payload,int flag=0,long? sequence=null)
         {
             try{long outer=nextOuter;nextOuter=checked(nextOuter+2);await P2pTcpAuthenticationServer.WriteAsync(stream,new(14,outer,3,SoftBusFrames.EncodeAuthentication(new(type,module,sequence??authSequence,flag,payload))),deadline.Token);}
@@ -39,9 +39,9 @@ public static class P2pTcpAuthenticationClient
         }
         async Task VerifyNode(AuthenticationFrame frame)
         {
-            if(!proof||node||frame.Flag!=0)throw new InvalidDataException("P2P server NodeInfo is out of order or uses unsupported compression.");
+            if(claims is null||!proof||node||frame.Flag!=0)throw new InvalidDataException("P2P server NodeInfo is out of order or uses unsupported compression.");
             byte[] plain=SoftBusSessionCipher.Decrypt(key,authSequence,frame.Payload);
-            try{BrNodeInfoCodec.ValidatePeerNodeInfo(plain,binding.PeerConnDeviceId,version,user,false,udid,account);node=true;}
+            try{claims.Validate(plain,binding.PeerConnDeviceId);node=true;}
             finally{CryptographicOperations.ZeroMemory(plain);}
             await Send(AuthConversation.CloseAckDataType,0,[0]);ownClose=true;events.Add(new{kind="P2pServerNodeInfoVerified"});
         }
@@ -58,9 +58,8 @@ public static class P2pTcpAuthenticationClient
                 {
                     if(identity)throw new InvalidDataException("Duplicate P2P server identity.");using var document=P2pAuthJson.Parse(inner.Payload);var root=document.RootElement;
                     if(root.GetProperty("TECmd").GetString()!="retAuthInfo"||!string.Equals(root.GetProperty("TEDeviceId").GetString(),binding.PeerConnDeviceId,StringComparison.OrdinalIgnoreCase)||root.GetProperty("TEData").GetString()!=expectedPeerUuid)throw new CryptographicException("P2P server identity differs from the bound BR peer.");
-                    if(root.TryGetProperty("IS_NEED_PACK_CERT",out var cert)&&cert.GetBoolean())throw new NotSupportedException("P2P server requires certificate validation.");
-                    version=root.TryGetProperty("authVersion",out var v)?v.GetInt32():0;if(version is <0 or >3)throw new NotSupportedException("Unsupported P2P server authentication version.");
-                    user=root.TryGetProperty("USERID",out var u)?u.GetInt32():null;udid=root.TryGetProperty("UDID_SHORT_HASH",out var hash)?hash.GetString():null;account=root.TryGetProperty("accountHash",out var ah)?ah.GetString():null;
+                    claims = new PeerNodeInfoClaims(root);
+                    events.Add(new { kind = "P2pPeerProfile", claims.AuthVersion, claims.RequestsLocalCertificate });
                     identity=true;
                     if (usingAccountPake && accountPake is not null)
                     {

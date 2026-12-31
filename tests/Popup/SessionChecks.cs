@@ -42,11 +42,11 @@ internal static partial class PopupChecks
         var messages = new List<NetworkNotice>();
         popup.NetworkChanged += messages.Add;
         SharingGrant.DelayConnection = true;
-        void Failure(string stage, int? code, string action, string expected, bool hint)
+        void Failure(string stage, int? code, string action, string expected, bool hint, string? validationIssue = null)
         {
             messages.Clear();
             popup.ConnectSavedPhoneAsync().GetAwaiter().GetResult();
-            SharingGrant.Fail(stage, code, action);
+            SharingGrant.Fail(stage, code, action, validationIssue);
             popup.ApplyTheme(PopupTheme.Dark);
             if (!Descendants(popup).Any(c => c.Text == expected) ||
                 (hint ? !messages.SequenceEqual([NetworkNotice.CheckPhoneWifi]) : messages.Count > 0))
@@ -63,6 +63,9 @@ internal static partial class PopupChecks
         Failure("direct-rejected", -426114923, "wifi-off", "请开启电脑 Wi-Fi", false);
         Failure("mobile-rejected", 2, "sharing", "请关闭手机热点", false);
         Failure("bluetooth", null, "sharing", "请检查手机蓝牙", false);
+        Failure("UnsupportedPeerValidationRequirement", null, "sharing", "暂不支持验证手机设备证书", false, "peer-certificate-chain");
+        Failure("UnsupportedPeerValidationRequirement", null, "sharing", "手机设备信息压缩格式不兼容", false, "unnegotiated-compression");
+        Failure("PeerClosed", null, "sharing", "未收到手机的设备验证确认", false, "missing-peer-ack");
         SharingGrant.DelayConnection = false;
         Console.WriteLine("Passed tray states, route changes, session totals, reset and connection failure hints.");
     }

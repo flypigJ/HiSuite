@@ -17,8 +17,16 @@ public interface ISessionProbeTransport
     RfcommWriteStatistics GetWriteStatistics();
 }
 
+/// <summary>Physical BR transport for authentication and its single session reader.</summary>
+public interface IBrSessionTransport : ISessionProbeTransport
+{
+    ulong? LocalBluetoothAddress { get; }
+    RfcommReadStatistics GetReadStatistics();
+    Task<ConnectionFrame> ReadSessionFrameAsync(TimeSpan frameTimeout, CancellationToken cancellationToken);
+}
+
 /// <summary>A single owned RFCOMM stream, using only Windows Winsock.</summary>
-public sealed class WindowsRfcommTransport : IDisposable, ISessionProbeTransport
+public sealed class WindowsRfcommTransport : IDisposable, IBrSessionTransport
 {
     private readonly BluetoothSocketHandle socket;
     private readonly SemaphoreSlim readGate = new(1, 1);

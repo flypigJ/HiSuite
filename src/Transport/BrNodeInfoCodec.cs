@@ -10,6 +10,38 @@ public sealed record OwnBrNodeInfo(string NetworkId, byte[] Payload);
 public sealed record PeerBrNodeInfoValidation(bool DeviceIdMatches, bool NetworkIdPresent,
     int AuthVersion, int UserId, string[] FieldNames);
 
+internal sealed class UnsupportedDeviceAttestationException() : NotSupportedException("Peer device attestation cannot be verified.");
+
+// OpenHarmony auth_session_json.c: IS_NEED_PACK_CERT is consumed by PackCertificateInfo
+// for our outbound NodeInfo. UnpackCertificateInfo uses the receiver's own policy.
+// A paired PC cannot attest. It sends its ordinary profile and needs the phone's
+// CloseAck before proceeding. Never infer a verified certificate from a request.
+internal sealed class PeerNodeInfoClaims
+{
+    internal int AuthVersion { get; }
+    internal bool RequestsLocalCertificate { get; }
+    internal string? AccountHash { get; }
+    private readonly int? userId;
+    private readonly string? udidHash;
+
+    internal PeerNodeInfoClaims(JsonElement identity)
+    {
+        BrNodeInfoCodec.RejectUnsupportedAttestation(identity);
+        AuthVersion = identity.TryGetProperty("authVersion", out var version) ? version.GetInt32() : 0;
+        RequestsLocalCertificate = identity.TryGetProperty("IS_NEED_PACK_CERT", out var request) && request.GetBoolean();
+        // Only the v2+ profiles bind the account and device hashes to the encrypted NodeInfo.
+        if (AuthVersion is < 0 or > 3 || (RequestsLocalCertificate && AuthVersion < 2))
+            throw new NotSupportedException("Unsupported peer identity profile.");
+        userId = identity.TryGetProperty("USERID", out var user) ? user.GetInt32() : null;
+        udidHash = identity.TryGetProperty("UDID_SHORT_HASH", out var udid) ? udid.GetString() : null;
+        AccountHash = identity.TryGetProperty("accountHash", out var account) ? account.GetString() : null;
+    }
+
+    internal PeerBrNodeInfoValidation Validate(ReadOnlySpan<byte> plaintext, string pairedDeviceId) =>
+        BrNodeInfoCodec.ValidatePeerNodeInfo(plaintext, pairedDeviceId, AuthVersion, userId,
+            expectedUdidHash: udidHash, expectedAccountHash: AccountHash);
+}
+
 /// <summary>
 /// Minimal ordinary BR NodeInfo sender and peer validation for authVersion 0 through 3. No IP, MAC, account,
 /// attestation or vendor identity is synthesized. This is not a complete LNN ledger.
@@ -69,7 +101,15 @@ public static class BrNodeInfoCodec
         return new(ownNetworkId, payload);
     }
 
-    /// <summary>Call only with plaintext whose GCM tag was verified for this session.</summary>
+    internal static void RejectUnsupportedAttestation(JsonElement root)
+    {
+        if (root.TryGetProperty("ATTEST_CERTS", out _) || root.TryGetProperty("DEVICE_CERTS", out _) ||
+            root.TryGetProperty("MANUFACTURE_CERTS", out _) || root.TryGetProperty("ROOT_CERTS", out _))
+            throw new UnsupportedDeviceAttestationException();
+    }
+
+    /// <summary>Call only with plaintext whose GCM tag was verified for this session.
+    /// requiresCertificates is a local requirement to verify peer attestation.</summary>
     public static PeerBrNodeInfoValidation ValidatePeerNodeInfo(ReadOnlySpan<byte> plaintext,
         string expectedDeviceId, int expectedAuthVersion = 0, int? expectedUserId = null,
         bool requiresCertificates = false, string? expectedUdidHash = null, string? expectedAccountHash = null)
@@ -83,6 +123,7 @@ public static class BrNodeInfoCodec
         using var doc = JsonDocument.Parse(plaintext.ToArray(), new JsonDocumentOptions { MaxDepth = 32 });
         JsonElement root = doc.RootElement;
         if (root.ValueKind != JsonValueKind.Object) throw new InvalidDataException("NodeInfo must be a JSON object.");
+        RejectUnsupportedAttestation(root);
         var fields = new HashSet<string>(StringComparer.Ordinal);
         foreach (var property in root.EnumerateObject())
             if (!fields.Add(property.Name)) throw new InvalidDataException("Duplicate NodeInfo field.");

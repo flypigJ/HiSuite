@@ -10,7 +10,7 @@ public static class IndependentAuthentication
 {
     private sealed class AccountMismatchException() : Exception("Peer Huawei account does not match the current local HMS account.");
 
-    public static async Task<Dictionary<string, object?>> RunAsync(WindowsRfcommTransport transport,
+    public static async Task<Dictionary<string, object?>> RunAsync(IBrSessionTransport transport,
         LocalIdentity identity, IndependentBinding binding, CancellationToken cancellationToken, bool probeSession = false,
         bool negotiateCapability = false, string? captureRilDirectory = null, bool initializeRil = false,
         string? captureControlDirectory = null, bool setupNetwork = false, bool setupDataCall = false, bool probeP2pInterface = false, Func<AuthenticatedSessionContext, CancellationToken, Task<object>>? continuation = null, LocalP2pServiceProfile? p2pServices = null,
@@ -52,13 +52,12 @@ public static class IndependentAuthentication
         };
         string stage = "IdentityExchange";
         byte[] key = [];
+        byte[]? peerProof = null;
         byte[] ownNodeInfoPayload = [];
         AuthenticationFrame? pendingNodeInfo = null;
-        int peerAuthVersion = 0;
-        int? peerUserId = null;
-        bool requiresCertificates = false;
-        string? peerUdidHash = null, peerAccountHash = null, peerUuid = null, peerNetworkId = null;
-        bool identityReceived = false, nodeInfoReceived = false, closeAckReceived = false;
+        PeerNodeInfoClaims? claims = null;
+        string? peerUuid = null, peerNetworkId = null;
+        bool nodeInfoReceived = false, closeAckReceived = false;
         DateTimeOffset? successDrainUntil = null, referenceRetryAt = null;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(12));
@@ -68,35 +67,33 @@ public static class IndependentAuthentication
         async Task Write(ConnectionFrame frame) => await transport.WriteFrameAsync(frame, TimeSpan.FromSeconds(3), deadline.Token);
         async Task VerifyNodeInfo(AuthenticationFrame frame)
         {
-            if (frame.Flag != 0) throw new NotSupportedException("Compression was not mutually negotiated.");
+            if (claims is null || nodeInfoReceived) throw new InvalidDataException("Unexpected peer NodeInfo.");
+            if (frame.Flag != 0)
+            {
+                report["validationIssue"] = "unnegotiated-compression";
+                throw new NotSupportedException("Compression was not mutually negotiated.");
+            }
             byte[] plaintext = SoftBusSessionCipher.Decrypt(key, authSequence, frame.Payload);
             try
             {
-                var validated = BrNodeInfoCodec.ValidatePeerNodeInfo(plaintext, binding.PeerConnDeviceId,
-                    peerAuthVersion, peerUserId, requiresCertificates, peerUdidHash, peerAccountHash);
+                var validated = claims.Validate(plaintext, binding.PeerConnDeviceId);
                 report["peerNodeInfoFieldNames"] = validated.FieldNames;
                 report["peerNetworkIdPresent"] = validated.NetworkIdPresent;
                 var jsonBytes = plaintext.AsMemory();
                 if (jsonBytes.Span[^1] == 0) jsonBytes = jsonBytes[..^1];
                 using (var nodeJson = JsonDocument.Parse(jsonBytes))
                     peerNetworkId = nodeJson.RootElement.TryGetProperty("NETWORK_ID", out var net) ? net.GetString() : null;
-                bool peerAccountPresent = peerAuthVersion >= 2 && SameAccountTrustStore.IsNonAnonymousAccountHashHex(peerAccountHash);
+                bool peerAccountPresent = claims.AuthVersion >= 2 && SameAccountTrustStore.IsNonAnonymousAccountHashHex(claims.AccountHash);
                 report["peerAccountPresent"] = peerAccountPresent;
                 if (accountProofStateDirectory is not null && targetBluetoothAddress is not null)
                 {
-                    byte[]? peerProof = null;
                     byte[]? expected = null;
                     try
                     {
                         if (peerAccountPresent)
                         {
                             peerProof = SameAccountTrustStore.ComputeTagFromAccountHashHex(
-                                peerAccountHash!, identity.DeviceId, binding.PeerConnDeviceId, targetBluetoothAddress);
-                            SameAccountTrustStore.WriteVerifiedPeerProof(accountProofStateDirectory, peerProof);
-                        }
-                        else
-                        {
-                            SameAccountTrustStore.ClearVerifiedPeerProof(accountProofStateDirectory);
+                                claims.AccountHash!, identity.DeviceId, binding.PeerConnDeviceId, targetBluetoothAddress);
                         }
                         if (requireAccountProof)
                         {
@@ -109,7 +106,6 @@ public static class IndependentAuthentication
                     }
                     finally
                     {
-                        if (peerProof is not null) CryptographicOperations.ZeroMemory(peerProof);
                         if (expected is not null) CryptographicOperations.ZeroMemory(expected);
                     }
                 }
@@ -133,6 +129,17 @@ public static class IndependentAuthentication
             {
                 if ((crypto.Authenticated || accountPakeCompleted) && nodeInfoReceived && closeAckReceived)
                 {
+                    // Do not publish a new account match before both sides accept the NodeInfo exchange.
+                    if (successDrainUntil is null && accountProofStateDirectory is not null && targetBluetoothAddress is not null)
+                    {
+                        if (peerProof is null) SameAccountTrustStore.ClearVerifiedPeerProof(accountProofStateDirectory);
+                        else
+                        {
+                            SameAccountTrustStore.WriteVerifiedPeerProof(accountProofStateDirectory, peerProof);
+                            CryptographicOperations.ZeroMemory(peerProof);
+                            peerProof = null;
+                        }
+                    }
                     report["authenticated"] = true;
                     report["authenticatedAuthForm"] = accountPakeCompleted ? 1 : 0;
                     report["outcome"] = "IndependentSoftBusAuthenticationCompleted";
@@ -223,13 +230,16 @@ public static class IndependentAuthentication
                 }
                 if (packet.Kind == AuthConversationKind.CloseAck)
                 {
+                    if (ownNodeInfoPayload.Length == 0 || closeAckReceived)
+                        throw new InvalidDataException("Unexpected BR NodeInfo acknowledgement.");
                     closeAckReceived = true; report["closeAckReceived"] = true; continue;
                 }
                 if (packet.Kind is not (AuthConversationKind.DeviceIdentity or AuthConversationKind.HiChain))
                     throw new InvalidDataException("Unsupported authentication packet.");
                 var content = inner.Payload.AsMemory();
                 if (content.Length > 0 && content.Span[^1] == 0) content = content[..^1];
-                using var document = JsonDocument.Parse(content);
+                using var document = packet.Kind == AuthConversationKind.DeviceIdentity
+                    ? P2pAuthJson.Parse(inner.Payload) : JsonDocument.Parse(content);
                 var root = document.RootElement;
                 entry["jsonFieldNames"] = root.EnumerateObject().Select(property => property.Name).ToArray();
                 if (root.TryGetProperty("data", out var dataElement) && dataElement.ValueKind == JsonValueKind.Object)
@@ -238,7 +248,7 @@ public static class IndependentAuthentication
                 }
                 if (packet.Kind == AuthConversationKind.DeviceIdentity)
                 {
-                    if (identityReceived || root.GetProperty("TECmd").GetString() != "retAuthInfo" ||
+                    if (claims is not null || root.GetProperty("TECmd").GetString() != "retAuthInfo" ||
                         string.IsNullOrEmpty(root.GetProperty("TEData").GetString()))
                         throw new InvalidDataException("Invalid identity response.");
                     if (!string.Equals(root.GetProperty("TEDeviceId").GetString(), binding.PeerConnDeviceId, StringComparison.OrdinalIgnoreCase))
@@ -246,22 +256,18 @@ public static class IndependentAuthentication
                         report["outcome"] = "PeerIdentityMismatch";
                         break;
                     }
-                    identityReceived = true;
+                    claims = new PeerNodeInfoClaims(root);
                     peerUuid = root.GetProperty("TEData").GetString();
-                    peerAuthVersion = root.TryGetProperty("authVersion", out var version) ? version.GetInt32() : 0;
-                    peerUserId = root.TryGetProperty("USERID", out var user) ? user.GetInt32() : null;
-                    requiresCertificates = root.TryGetProperty("IS_NEED_PACK_CERT", out var cert) && cert.GetBoolean();
-                    peerUdidHash = root.TryGetProperty("UDID_SHORT_HASH", out var udidHash) ? udidHash.GetString() : null;
-                    peerAccountHash = root.TryGetProperty("accountHash", out var accountHash) ? accountHash.GetString() : null;
-                    if (accountPakeUserId is not null && peerAccountHash is not null)
+                    if (accountPakeUserId is not null && claims.AccountHash is not null)
                     {
                         string expectedAccountHash = Convert.ToHexString(
                             SHA256.HashData(Encoding.UTF8.GetBytes(accountPakeUserId))).ToLowerInvariant();
                         report["peerAccountHashMatchesAccountPakeUserId"] =
-                            string.Equals(peerAccountHash, expectedAccountHash, StringComparison.OrdinalIgnoreCase);
+                            string.Equals(claims.AccountHash, expectedAccountHash, StringComparison.OrdinalIgnoreCase);
                     }
-                    report["peerAuthVersion"] = peerAuthVersion;
-                    report["peerRequiresCertificates"] = requiresCertificates;
+                    report["peerAuthVersion"] = claims.AuthVersion;
+                    // Retain the diagnostic field used by v1.0's short report.
+                    report["peerRequiresCertificates"] = claims.RequestsLocalCertificate;
                     report["pairedPeerIdentityMatches"] = true;
                     if (usingAccountPake && accountPake is not null)
                     {
@@ -281,7 +287,7 @@ public static class IndependentAuthentication
                     }
                     continue;
                 }
-                if (!identityReceived) throw new InvalidDataException("HiChain preceded identity exchange.");
+                if (claims is null) throw new InvalidDataException("HiChain preceded identity exchange.");
                 if (root.TryGetProperty("message", out var number)) entry["message"] = number.GetInt32();
                 if (root.TryGetProperty("authForm", out var form)) entry["authForm"] = form.GetInt32();
                 if (root.TryGetProperty("step", out var stepElem) && stepElem.ValueKind == JsonValueKind.Number && stepElem.TryGetInt32(out int stepVal))
@@ -395,6 +401,7 @@ public static class IndependentAuthentication
             KeyNotFoundException or FormatException or InvalidOperationException or NotSupportedException)
         {
             report["outcome"] = stage == "AuthenticatedContinuation" ? "AuthenticatedContinuationFailed" : exception is NotSupportedException ? "UnsupportedPeerValidationRequirement" : "AuthenticationValidationFailed";
+            if (exception is UnsupportedDeviceAttestationException) report["validationIssue"] = "peer-certificate-chain";
             report["errorType"] = exception.GetType().Name;
         }
         finally
@@ -402,8 +409,11 @@ public static class IndependentAuthentication
             deadline.Cancel();
             if (read is not null) { try { await read; } catch { } }
             accountPake?.Dispose();
+            if (peerProof is not null) CryptographicOperations.ZeroMemory(peerProof);
             CryptographicOperations.ZeroMemory(key);
         }
+        if (nodeInfoReceived && !closeAckReceived && report["outcome"] is "PeerClosed" or "AuthenticationDeadline")
+            report["validationIssue"] = "missing-peer-ack";
         report["lastStage"] = stage;
         return report;
     }
