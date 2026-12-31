@@ -23,6 +23,14 @@ void Reject(Action action, string name)
     try { action(); } catch (ArgumentException) { checks++; return; }
     throw new Exception(name);
 }
+Require(NativeWlanReadOnly.IsWifiDirectGroupOwner("Intel(R) Wi-Fi 7 BE200 320MHz #5", 0x20),
+    "A vendor-named interface in Wi-Fi Direct group-owner mode is accepted");
+Require(!NativeWlanReadOnly.IsWifiDirectGroupOwner("Intel(R) Wi-Fi 7 BE200 320MHz", 0x04),
+    "The physical Wi-Fi station is excluded");
+Require(NativeWlanReadOnly.IsWifiDirectGroupOwner("Microsoft Wi-Fi Direct Virtual Adapter #2", null),
+    "Legacy Wi-Fi Direct adapters work when the mode query is unavailable");
+Require(!NativeWlanReadOnly.IsWifiDirectGroupOwner("Microsoft Wi-Fi Direct Virtual Adapter #2", 0x40),
+    "A Wi-Fi Direct client is excluded even with the legacy adapter name");
 byte[] own = Convert.FromHexString("021122334455"), peer = Convert.FromHexString("02aabbccddee");
 var ownIp = IPAddress.Parse("192.0.2.1"); var peerIp = IPAddress.Parse("192.0.2.2"); var dns = IPAddress.Parse("198.51.100.53");
 Require(PacketCodec.Checksum(Convert.FromHexString("0001f203f4f5f6f7")) == 0x220d, "RFC 1071 checksum example");
