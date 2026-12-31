@@ -1,6 +1,7 @@
 using CommShare.Desktop;
 using HwCommShare.Independent;
 using System.Runtime.InteropServices;
+using Windows.Devices.Bluetooth;
 
 namespace CommShare;
 
@@ -21,8 +22,30 @@ internal static partial class PopupChecks
         public void Dispose() { }
     }
 
+    private static NearbyDevice CheckNamedPhone()
+    {
+        const string address = "00:00:00:00:00:02";
+        const ushort phone = (ushort)BluetoothMajorClass.Phone;
+        const string alias = "小杰的手机";
+        var renamed = PhoneDiscovery.Candidate(alias, address, phone, null, null);
+        if (renamed is not { Name: alias, Address: address, AccountCandidate: false } ||
+            PhoneDiscovery.Candidate("My phone", address, phone, "", "") is null ||
+            PhoneDiscovery.Candidate("Mate 80 Pro Max", address, phone, null, null) is null)
+            throw new Exception("A phone with no manufacturer or model must remain discoverable after a rename.");
+        if (PhoneDiscovery.Candidate(alias, address, null, null, "HUAWEI Mate 80 Pro Max") is null ||
+            PhoneDiscovery.Candidate("Pura 80 Pro", address, 31, null, null) is null ||
+            PhoneDiscovery.Candidate(alias, address, null, null, null) is not null ||
+            PhoneDiscovery.Candidate("Mate 80", address, (ushort)BluetoothMajorClass.AudioVideo, "Huawei", null) is not null ||
+            PhoneDiscovery.Candidate(alias, address, phone, "Other brand", null) is not null ||
+            PhoneDiscovery.Candidate("HONOR 90", address, phone, null, null) is not null ||
+            PhoneDiscovery.Candidate(alias, "00:00:00:00:00:00", phone, null, null) is not null)
+            throw new Exception("Phone discovery accepted an unrelated device or lost the model fallback.");
+        return renamed;
+    }
+
     private static void CheckDiscovery(string path, bool capture)
     {
+        var two = CheckNamedPhone();
         Directory.CreateDirectory(path);
         var search = new TestSearch();
         int wifiChecks = 0;
@@ -152,7 +175,6 @@ internal static partial class PopupChecks
         }
         Check(false, "empty");
         var one = new NearbyDevice("华为 Pura 80 Pro", "00:00:00:00:00:01") { AccountCandidate = true };
-        var two = new NearbyDevice("华为 Mate 70", "00:00:00:00:00:02");
         search.Found = [one];
         Check(true, "single");
         picker.Controls.OfType<Button>().Single().PerformClick();

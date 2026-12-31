@@ -37,7 +37,7 @@ Six-digit pairing, manual sharing and **Connect when offline** work without Huaw
 
 1. Unlock your phone. Keep Bluetooth, Wi-Fi, mobile data, and **通信共享** (communication sharing) on. Leave Bluetooth settings open.
 2. Turn on Bluetooth on your PC. Double-click `CommShare.exe` and approve the administrator prompt.
-3. Select your phone on the PC and click **开始配对** (Start pairing). Confirm on your phone. Enter the six-digit authorization code on your PC and click **确认配对** (Confirm pairing).
+3. Select your phone on the PC and click **开始配对** (Start pairing). You can keep a custom Bluetooth name if Windows identifies the device as a phone. Confirm on your phone. Enter the six-digit authorization code on your PC and click **确认配对** (Confirm pairing).
 4. Click **开始共享** (Start sharing). If prompted to install Npcap, select **Download and install**. CommShare resumes the connection automatically after setup.
 
 > Downloading [Npcap](https://npcap.com/#download) requires internet access. We recommend using Wi-Fi for your first connection.

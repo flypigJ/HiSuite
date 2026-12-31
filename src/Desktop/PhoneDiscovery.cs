@@ -156,11 +156,11 @@ internal sealed class PhoneDiscovery : IPhoneDiscovery
         };
         bool phone = deviceClass == (uint)BluetoothMajorClass.Phone;
         if (!phone && deviceClass is not (0 or 31)) return null;
-        bool manufacturerKnown = !string.IsNullOrWhiteSpace(manufacturer);
-        bool branded = HuaweiBrand.IsMatch(manufacturer ?? "");
-        if ((manufacturerKnown && !branded) || HonorBrand.IsMatch(name)) return null;
-        if (!(phone && (branded || HuaweiBrand.IsMatch(name))) &&
-            !PhoneFamily.IsMatch(name.Trim()) && !PhoneFamily.IsMatch(model?.Trim() ?? ""))
+        if (!string.IsNullOrWhiteSpace(manufacturer) ? !HuaweiBrand.IsMatch(manufacturer) : HonorBrand.IsMatch(name))
+            return null;
+        // Windows often supplies only the phone class and a user-chosen name.
+        // Model text is a fallback for unclassified devices, never proof of account ownership.
+        if (!phone && !PhoneFamily.IsMatch(name.Trim()) && !PhoneFamily.IsMatch(model?.Trim() ?? ""))
             return null;
         string compact = value.Replace(":", "").Replace("-", "");
         if (compact.Length != 12 || !ulong.TryParse(compact, NumberStyles.AllowHexSpecifier,
