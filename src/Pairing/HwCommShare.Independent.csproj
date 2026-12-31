@@ -18,6 +18,7 @@
     <Compile Include="../Transport/SoftBusFrames.cs" Link="SoftBusFrames.cs" />
     <Compile Include="../Transport/WindowsRfcommTransport.cs" Link="WindowsRfcommTransport.cs" />
     <Compile Include="../Transport/BrControl.cs" Link="BrControl.cs" />
+    <Compile Include="../Transport/BrP2pControl.cs" Link="BrP2pControl.cs" />
     <Compile Include="../Protocol/DeviceManagerProtocol.cs" Link="DeviceManagerProtocol.cs" />
     <Compile Include="../Protocol/ProxyControl.cs" Link="ProxyControl.cs" />
     <Compile Include="../Transport/AuthConversation.cs" Link="AuthConversation.cs" />

@@ -17,18 +17,17 @@ public sealed record PairedSharingResult(bool InitialTcpDirectVerified,bool Cont
 public sealed class PairedSharingSession
 {
     private readonly AuthenticatedSessionContext br;private readonly BrSessionInbox inbox;private readonly TcpListener businessListener;private readonly int uid;
-    private readonly bool requestNetwork;private readonly string? ownLinkMac;private readonly Func<bool>? linkAlive;private readonly Func<UserApplicationInfo,ISharedNetworkControl,CancellationToken,Task> handleUser;
+    private readonly bool requestNetwork;private readonly Func<UserApplicationInfo,ISharedNetworkControl,CancellationToken,Task> handleUser;
     private readonly Action<ReadOnlyMemory<byte>>? observeUser;
     private readonly ConcurrentQueue<object> events=new();private int started;
     public PairedSharingSession(AuthenticatedSessionContext br,BrSessionInbox inbox,TcpListener actualBusinessListener,int uid,bool requestNetwork,
-        Func<UserApplicationInfo,ISharedNetworkControl,CancellationToken,Task> handleUser,string? actualLocalLinkMac=null,Func<bool>? ownedLinkAlive=null,Action<ReadOnlyMemory<byte>>? observeUser=null)
-    {this.br=br;this.inbox=inbox;businessListener=actualBusinessListener;this.uid=uid;this.requestNetwork=requestNetwork;this.handleUser=handleUser;ownLinkMac=actualLocalLinkMac;linkAlive=ownedLinkAlive;this.observeUser=observeUser;}
-    public async Task<PairedSharingResult> RunAsync(P2pAuthenticatedContext p2p,CancellationToken token)
+        Func<UserApplicationInfo,ISharedNetworkControl,CancellationToken,Task> handleUser,Action<ReadOnlyMemory<byte>>? observeUser=null)
+    {this.br=br;this.inbox=inbox;businessListener=actualBusinessListener;this.uid=uid;this.requestNetwork=requestNetwork;this.handleUser=handleUser;this.observeUser=observeUser;}
+    public async Task<PairedSharingResult> RunAsync(P2pAuthenticatedContext p2p,OwnedP2pLinkLease lease,CancellationToken token)
     {
         if(Interlocked.Exchange(ref started,1)!=0)throw new InvalidOperationException("A paired sharing lifetime may run only once.");
         using var life=CancellationTokenSource.CreateLinkedTokenSource(token);
         SharedModemRuntime? modem=null;BrProxyApplicationService? proxy=null;P2pAuthenticatedChannel? control=null;TcpDirectBusinessService? incoming=null;TcpClient? initial=null;
-        OwnedP2pLinkLease? lease=null;
         byte[] appKey=RandomNumberGenerator.GetBytes(32);Task? autoReader=null;bool opened=false;object? finalControl=null;
         var transportFailure=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         string? failureStage = null;
@@ -41,7 +40,6 @@ public sealed class PairedSharingSession
             ReadOnlyMemory<byte> ownNode=br.OwnNodeInfo;if(ownNode.Span[^1]==0)ownNode=ownNode[..^1];using var node=System.Text.Json.JsonDocument.Parse(ownNode);
             string localNetworkId=node.RootElement.GetProperty("NETWORK_ID").GetString()??throw new InvalidDataException("Missing own LNN network ID.");
             modem=new(br.Own.DeviceId,br.PeerDeviceId,requestNetwork,handleUser,localNetworkId,observeUser);
-            if(ownLinkMac is not null&&linkAlive is not null)lease=new(p2p,ownLinkMac,linkAlive);
             control=new(p2p,businessListener,uid,life.Token,lease);
             incoming=new(businessListener,p2p,br.Own.SoftBusUuid,br.PeerUuid,Environment.ProcessId,uid,modem.CanAdmit,(session,ct)=>modem.HandleSessionAsync(session,ct),life.Token,alternateBrKey:br.Key,alternateBrAuthSequence:br.AuthSequence);
             proxy=new(inbox,br,Environment.ProcessId,uid,modem.CanAdmit,modem.HandleSessionAsync,life.Token,alternateKey:p2p.Key,alternateAuthSequence:p2p.AuthSequence);
@@ -114,7 +112,7 @@ public sealed class PairedSharingSession
             if(control is not null)await control.DisposeAsync();
             if(incoming is not null)await incoming.DisposeAsync();
             if(proxy is not null)await proxy.DisposeAsync();
-            initial?.Dispose();lease?.Dispose();CryptographicOperations.ZeroMemory(appKey);
+            initial?.Dispose();CryptographicOperations.ZeroMemory(appKey);
         }
         return new(opened,modem?.ControlInitializationObserved==true,modem?.UserSessionsObserved??0,modem?.TcpUserSessionsObserved??0,finalControl,
             events.ToArray(),proxy?.Events??[],control?.Events??[],incoming?.Events??[],modem?.Events??[])

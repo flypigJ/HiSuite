@@ -97,7 +97,9 @@ public sealed class P2pAuthenticatedChannel : IAsyncDisposable
                         else if(command is 12 or 5)
                         {
                             if(linkLease is null)throw new NotSupportedException("No owned group lease was registered for reuse.");
-                            byte[]? reply=linkLease.Handle(root);if(reply is not null)await SendAsync(15,Interlocked.Increment(ref linkTransfer),0,reply,life.Token);
+                            if (!linkLease.TryHandle(root, out var reply))
+                                throw new InvalidDataException("Reuse request does not match the live authenticated link.");
+                            if(reply is not null)await SendAsync(15,Interlocked.Increment(ref linkTransfer),0,reply,life.Token);
                             events.Enqueue(new{kind="OwnedGroupLeaseUpdated",command,remoteUseRetained=linkLease.RemoteUseRetained});
                         }
                         else throw new NotSupportedException("Unsupported post-auth P2P link message.");

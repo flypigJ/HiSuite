@@ -1227,7 +1227,8 @@ internal sealed class SharingWindow : Form
         // that rejection nor a join timeout proves the phone's radio state.
         bool checkPhoneWifi = !cancelled && !needsPairing && action == "sharing" &&
             (failedAt == "direct-rejected" && phoneResult == -426114923 ||
-             failedAt is "interface-timeout" or "phone-join");
+             failedAt == "interface-timeout" ||
+             failedAt == "phone-join" && phoneResult is null or 0 or -426114923);
         stopping = false;
         notice = cancelled ? null : action switch
         {
@@ -1254,6 +1255,11 @@ internal sealed class SharingWindow : Form
                 "bluetooth" => "请检查手机蓝牙",
                 _ when checkPhoneWifi => NetworkNotifications.PhoneWifiHint,
                 "interface-timeout" => "手机未响应 Wi-Fi 直连请求",
+                // OpenHarmony softbus_error_code.h, SOFTBUS_CONN_ERR_BASE + 1013, 719 and 670.
+                "phone-join" when phoneResult == -425917450 => "手机 Wi-Fi 冲突，请检查热点或投屏",
+                "phone-join" when phoneResult == -425917744 => "手机获取直连地址超时",
+                "phone-join" when phoneResult == -425917793 => "手机加入直连网络超时",
+                "phone-join" when phoneResult is not (null or 0) => $"手机直连失败（{phoneResult}）",
                 "interface-exchange" or "phone-join" => "Wi-Fi 直连失败",
                 "mobile-rejected" when phoneResult == 1 => "手机未允许共享移动数据",
                 "mobile-rejected" when phoneResult == 2 => "请关闭手机热点",

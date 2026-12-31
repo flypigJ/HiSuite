@@ -88,10 +88,11 @@ static async Task Exchange(string first, string? next, bool wrongKey = false)
     using var server = await listener.AcceptTcpClientAsync(time.Token);
     bool continued = false;
     var result = P2pTcpAuthenticationServer.RunAsync(server.GetStream(), own, binding, uuid,
-        BrNodeInfoCodec.CreateOwnNodeInfo(own.DeviceId).Payload, time.Token, continuation: (_, _) =>
+        BrNodeInfoCodec.CreateOwnNodeInfo(own.DeviceId).Payload, time.Token, continuation: async (context, token) =>
         {
+            if (first == "current" && !wrongKey) await LinkReuseChecks.RunAsync(context, token);
             continued = true;
-            return Task.FromResult<object>(true);
+            return true;
         });
     var stream = client.GetStream();
     const long seq = 2;

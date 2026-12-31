@@ -54,6 +54,11 @@ internal static partial class PopupChecks
         }
         Failure("direct-rejected", -426114923, "sharing", NetworkNotifications.PhoneWifiHint, true);
         Failure("phone-join", null, "sharing", NetworkNotifications.PhoneWifiHint, true);
+        Failure("phone-join", -425917450, "sharing", "手机 Wi-Fi 冲突，请检查热点或投屏", false);
+        Failure("phone-join", -425917744, "sharing", "手机获取直连地址超时", false);
+        Failure("phone-join", -425917793, "sharing", "手机加入直连网络超时", false);
+        Failure("phone-join", -425917460, "sharing", "手机直连失败（-425917460）", false);
+        Failure("phone-join", -425917450, "wifi-off", "请开启电脑 Wi-Fi", false);
         Failure("interface-timeout", null, "sharing", NetworkNotifications.PhoneWifiHint, true);
         Failure("direct-rejected", -426114923, "wifi-off", "请开启电脑 Wi-Fi", false);
         Failure("mobile-rejected", 2, "sharing", "请关闭手机热点", false);

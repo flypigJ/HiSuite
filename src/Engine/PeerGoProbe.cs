@@ -77,12 +77,8 @@ internal static class PeerGoProbe
             report["authentication"]=await IndependentAuthentication.RunAsync(transport,identity,activeBinding,stop.Token,continuation:async(context,token)=>
             {
                 using var life=CancellationTokenSource.CreateLinkedTokenSource(token);life.CancelAfter(TimeSpan.FromSeconds(seconds+15));
-                using var inbox=new BrSessionInbox(transport);Task<ConnectionFrame>? read=null;Task? stationWork=null;long seq=1000,transfer=0;DateTimeOffset? retry=context.ReferenceRetryAt;string? peerMac=null;bool requested=false,disconnectWritten=false;
-                async Task Send(byte[] plain,CancellationToken ct)
-                {
-                    try{seq+=2;await transport.WriteFrameAsync(WifiDirectNegotiation.CreateControl(context.Key.Span,context.AuthSequence,seq,transfer++,plain),TimeSpan.FromSeconds(3),ct);}
-                    finally{CryptographicOperations.ZeroMemory(plain);}
-                }
+                using var inbox=new BrSessionInbox(transport);Task<ConnectionFrame>? read=null;Task? stationWork=null;DateTimeOffset? retry=context.ReferenceRetryAt;string? peerMac=null;bool requested=false,disconnectWritten=false;
+                var linkControl = new BrP2pControl(transport, context.Key, context.AuthSequence);
                 async Task RunStation(Offer offer)
                 {
                     if(addressBroker is not null)await addressBroker.ArmAsync(stationId,ownMac,offer,seconds,life.Token);
@@ -140,8 +136,10 @@ internal static class PeerGoProbe
                                         }
                                         catch(Exception error){events.Enqueue(new{kind="StationSharedUserStopped",type=error.GetType().Name,method=error.TargetSite?.Name});throw;}
                                         finally{userDone.TrySetResult();}
-                                    },actualLocalLinkMac:activeMac,ownedLinkAlive:()=>wlan.IsAssociated);
-                                    var running=shared.RunAsync(authenticated,sharingLife.Token);
+                                    });
+                                    var running = linkControl.WithLinkAsync(authenticated, activeMac,
+                                        () => !sharingLife.IsCancellationRequested && wlan.IsAssociated,
+                                        lease => shared.RunAsync(authenticated, lease, sharingLife.Token));
                                     if(await Task.WhenAny(running,userDone.Task)==userDone.Task)sharingLife.Cancel();
                                     var result=await running;directVerified=result.InitialTcpDirectVerified;report["stationSharedSession"]=result;return result;
                                 }
@@ -167,7 +165,7 @@ internal static class PeerGoProbe
                 }
                 try
                 {
-                    await Send("{\"KEY_COMMAND_TYPE\":30,\"KEY_INTERFACE_NAME\":\"p2p0\"}"u8.ToArray(),life.Token);
+                    await linkControl.QueryInterfaceAsync(life.Token);
                     while(!life.IsCancellationRequested)
                     {
                         if(stationWork?.IsCompleted==true){await stationWork;break;}
@@ -190,17 +188,17 @@ internal static class PeerGoProbe
                         }
                         if(frame.Module==13){inbox.Post(frame);continue;}
                         if(frame.Module!=14)continue;var inner=SoftBusFrames.DecodeAuthentication(frame.Payload);if(inner.DataType!=WifiDirectNegotiation.ConnectionDataType||inner.Module!=15)continue;
-                        byte[] plain=WifiDirectNegotiation.Decrypt(frame,context.Key.Span,context.AuthSequence);
+                        if (await linkControl.ReceiveAsync(frame, events.Enqueue, life.Token) is not { } message) continue;
+                        var (command, response, plain) = message;
                         try
                         {
-                            using var document=JsonDocument.Parse(plain.AsMemory(0,plain.Length>0&&plain[^1]==0?plain.Length-1:plain.Length));var element=document.RootElement;int command=element.GetProperty("KEY_COMMAND_TYPE").GetInt32();
                             if(command==31&&!requested)
                             {
-                                var peer=WifiDirectNegotiation.ParseInterfaceResponse(plain);if(!peer.MacPresent)throw new InvalidDataException("Peer has no P2P MAC.");peerMac=peer.Mac;requested=true;await Send(Request(ownMac,frequency),life.Token);events.Enqueue(new{kind="NormalGcRoleRequested",command=8,actualRole=5,expectedRole=3});
+                                var peer=WifiDirectNegotiation.ParseInterfaceResponse(plain);if(!peer.MacPresent)throw new InvalidDataException("Peer has no P2P MAC.");peerMac=peer.Mac;requested=true;await linkControl.SendAsync(Request(ownMac,frequency),life.Token);events.Enqueue(new{kind="NormalGcRoleRequested",command=8,actualRole=5,expectedRole=3});
                             }
                             else if(command==9&&requested&&stationWork is null)
                             {
-                                if(element.TryGetProperty("KEY_RESULT",out var result)&&result.GetInt32()!=0){events.Enqueue(new{kind="PeerGoDeclined",result=result.GetInt32()});break;}
+                                if(response is int result && result!=0){events.Enqueue(new{kind="PeerGoDeclined",result});break;}
                                 File.WriteAllBytes(Path.Combine(privateDirectory,"peer-go-offer-private.json"),plain);var offer=ParseOffer(plain,peerMac!,ownMac);offered=true;events.Enqueue(new{kind="AuthenticatedPeerGoOfferVerified",offer.Frequency,authPortPresent=true,addressesValid=true,peerMacMatches=true});
                                 if(!join)break;stationWork=RunStation(offer);
                             }
@@ -212,7 +210,7 @@ internal static class PeerGoProbe
                 finally
                 {
                     life.Cancel();if(stationWork is not null){try{await stationWork;}catch(Exception error){events.Enqueue(new{kind="StationTaskEnded",type=error.GetType().Name});}}
-                    if(requested){try{using var cleanup=new CancellationTokenSource(TimeSpan.FromSeconds(3));await Send(WifiDirectGoCodec.Disconnect(ownMac),cleanup.Token);disconnectWritten=true;}catch(Exception error){events.Enqueue(new{kind="DisconnectWriteFailed",type=error.GetType().Name});}}
+                    if(requested){try{using var cleanup=new CancellationTokenSource(TimeSpan.FromSeconds(3));await linkControl.SendAsync(WifiDirectGoCodec.Disconnect(ownMac),cleanup.Token);disconnectWritten=true;}catch(Exception error){events.Enqueue(new{kind="DisconnectWriteFailed",type=error.GetType().Name});}}
                     inbox.Complete();if(read is not null){try{await read;}catch{}}
                     report["peerGroupDisconnectWritten"]=disconnectWritten;report["physicalBrReadStatistics"]=transport.GetReadStatistics();report["routedBrFrames"]=inbox.PostedFrames;report["consumedBrFrames"]=inbox.ReceivedFrames;
                 }

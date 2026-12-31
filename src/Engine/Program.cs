@@ -273,7 +273,9 @@ try
         report["actualChannel"] = config.Channel;
         report["p2pServices"] = p2pServices?.Metadata();
         var events=new ConcurrentQueue<object>();void Record(object value){events.Enqueue(value);while(events.Count>128)events.TryDequeue(out _);}using var life=CancellationTokenSource.CreateLinkedTokenSource(token);life.CancelAfter(TimeSpan.FromSeconds(seconds+30));
-        long sequence=1000,transfer=0;bool sent=false,disconnected=false;WifiDirectNegotiation.InterfaceInfo? peer=null;
+        var linkControl = new BrP2pControl(context.Transport, context.Key, context.AuthSequence);
+        int queries = 0;
+        bool sent=false,disconnected=false;WifiDirectNegotiation.InterfaceInfo? peer=null;
         var listener=boundAuth!;
         int port=((IPEndPoint)listener.LocalEndpoint).Port;
         var businessListener=boundBusiness!;
@@ -281,14 +283,10 @@ try
         Task<TcpClient>? accept=null;TcpClient? client=null;Task<P2pTcpAuthResult>? auth=null;Task<ConnectionFrame>? read=null;P2pTcpAuthResult? tcpResult=null;
         DateTimeOffset? retry=context.ReferenceRetryAt;
         using var inbox=new BrSessionInbox(context.Transport);
-        async Task Send(byte[] json,CancellationToken ct)
-        {try{sequence+=2;await context.Transport.WriteFrameAsync(WifiDirectNegotiation.CreateControl(context.Key.Span,context.AuthSequence,sequence,transfer++,json),TimeSpan.FromSeconds(3),ct);}finally{CryptographicOperations.ZeroMemory(json);}}
         async Task QueryInterface()
         {
-            sequence += 2;
-            var query = WifiDirectNegotiation.CreateInterfaceRequest(context.Key.Span, context.AuthSequence, sequence, transfer++);
-            await context.Transport.WriteFrameAsync(query, TimeSpan.FromSeconds(3), life.Token);
-            Record(new { kind = "P2pInterfaceQuerySent", command = 30, attempt = transfer });
+            await linkControl.QueryInterfaceAsync(life.Token);
+            Record(new { kind = "P2pInterfaceQuerySent", command = 30, attempt = ++queries });
         }
         try
         {
@@ -472,7 +470,7 @@ try
                         }
                         try{await ConfigureNetwork();await Task.Delay(Timeout.InfiniteTimeSpan,ct);}
                         finally{routeLease?.Dispose();if(routeLease is not null)Record(new{kind="ScopedRouteCleanup",state=routeLease.Metadata()});}
-                    },config.Mac,()=>group.Started&&!group.StopConfirmed&&group.Status=="Started",bytes=>
+                    },bytes=>
                     {
                         Interlocked.Increment(ref userPackets);
                         if(options.TryGetValue("capture-private",out var directory))
@@ -493,7 +491,9 @@ try
                             Progress("mobile-request");
                             if(options.TryGetValue("capture-private",out var linkDirectory))File.WriteAllText(Path.Combine(linkDirectory,"physical-link-private.json"),JsonSerializer.Serialize(new{interfaceId=config.InterfaceId,goAddress=config.Address.ToString(),peerAddress=p2p.PeerAddress.ToString(),goMac=config.Mac}));
                             using var budget=CancellationTokenSource.CreateLinkedTokenSource(ct);budget.CancelAfter(TimeSpan.FromSeconds(seconds));
-                            return await shared.RunAsync(p2p,budget.Token);
+                            return await linkControl.WithLinkAsync(p2p, config.Mac,
+                                () => !budget.IsCancellationRequested && group.Started && !group.StopConfirmed && group.Status == "Started",
+                                lease => shared.RunAsync(p2p, lease, budget.Token));
                         });
                 }
                 if(auth?.IsCompleted==true){tcpResult=await auth;break;}
@@ -528,26 +528,26 @@ try
                 if(frame.Module!=14){Record(new{kind="OtherBrModule",module=frame.Module});continue;}
                 var head=SoftBusFrames.DecodeAuthentication(frame.Payload);
                 if(head.DataType!=WifiDirectNegotiation.ConnectionDataType||head.Module!=15){Record(new{kind="OtherAuthModule",module=head.Module});continue;}
-                byte[] plain=WifiDirectNegotiation.Decrypt(frame,context.Key.Span,context.AuthSequence);
+                if (await linkControl.ReceiveAsync(frame, Record, life.Token) is not { } message) continue;
+                var (command, result, plain) = message;
                 try
                 {
-                    using var j=JsonDocument.Parse(plain.AsMemory(0, plain.Length > 0 && plain[^1] == 0 ? plain.Length - 1 : plain.Length));int command=j.RootElement.GetProperty("KEY_COMMAND_TYPE").GetInt32();
-                    Record(new{kind="P2pControlReceived",command,result=j.RootElement.TryGetProperty("KEY_RESULT",out var rr)?rr.GetInt32():(int?)null});
                     if(peer is null)
                     {
                         peer=WifiDirectNegotiation.ParseInterfaceResponse(plain);
                         if(!peer.MacPresent||peer.Ipv4Present)throw new InvalidOperationException("Peer P2P interface is missing or already active; do not replace it.");
                         group.AuthorizePeer(peer.Mac);
                         accept=listener.AcceptTcpClientAsync(life.Token).AsTask();
-                        await Send(WifiDirectGoCodec.Connect(config.Ssid,config.Passphrase,config.Mac,peer.Mac,config.Address,WifiDirectGoCodec.Frequency(config.Channel),port),life.Token);
+                        await linkControl.SendAsync(WifiDirectGoCodec.Connect(config.Ssid,config.Passphrase,config.Mac,peer.Mac,config.Address,WifiDirectGoCodec.Frequency(config.Channel),port),life.Token);
                         Progress("phone-join");
                         sent=true;Record(new{kind="ActualGoConnectRequestSent",command=8,actualPort=port,actualChannel=config.Channel});
                     }
-                    else if (sent && command == 9 && j.RootElement.TryGetProperty("KEY_RESULT", out var result))
+                    else if (sent && command == 9 && result.HasValue)
                     {
-                        if (result.GetInt32() != 0)
+                        if (result.Value != 0)
                         {
                             report["failureStage"] = "phone-join";
+                            report["phoneResult"] = result.Value;
                             break;
                         }
                         join.Confirm();
@@ -573,7 +573,7 @@ try
         finally
         {
             if(routeBroker is not null){await routeBroker.DisposeAsync();report["privilegedRouteHelper"]=routeBroker.Metadata();}
-            if(sent){try{using var cleanup=new CancellationTokenSource(TimeSpan.FromSeconds(3));await Send(WifiDirectGoCodec.Disconnect(config.Mac),cleanup.Token);disconnected=true;Record(new{kind="OwnedGroupDisconnectSent",command=5});}catch(Exception e){Record(new{kind="DisconnectFailed",errorType=e.GetType().Name});}}
+            if(sent){try{using var cleanup=new CancellationTokenSource(TimeSpan.FromSeconds(3));await linkControl.SendAsync(WifiDirectGoCodec.Disconnect(config.Mac),cleanup.Token);disconnected=true;Record(new{kind="OwnedGroupDisconnectSent",command=5});}catch(Exception e){Record(new{kind="DisconnectFailed",errorType=e.GetType().Name});}}
             life.Cancel();inbox.Complete();listener.Stop();businessListener.Stop();client?.Dispose();
             if(accept is not null){try{var accepted=await accept;if(!ReferenceEquals(accepted,client))accepted.Dispose();}catch{}}
             if(read is not null){try{await read;}catch{}}
