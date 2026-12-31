@@ -33,6 +33,8 @@
 
 Your phone needs HarmonyOS 5 or later. Your PC must support Bluetooth and Wi-Fi Direct and run an x64 edition of Windows 10 (version 2004 or later) or Windows 11.
 
+Six-digit pairing, manual sharing and **Connect when offline** work without Huawei PC Manager or HMS Core on the PC. **Same account** requires a compatible Huawei account SDK on the PC and the same Huawei ID signed in on both devices.
+
 1. Unlock your phone. Keep Bluetooth, Wi-Fi, mobile data, and **通信共享** (communication sharing) on. Leave Bluetooth settings open.
 2. Turn on Bluetooth on your PC. Double-click `CommShare.exe` and approve the administrator prompt.
 3. Select your phone on the PC and click **开始配对** (Start pairing). Confirm on your phone. Enter the six-digit authorization code on your PC and click **确认配对** (Confirm pairing).

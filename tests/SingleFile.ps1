@@ -1,7 +1,7 @@
 #requires -Version 7.4
 param([Parameter(Mandatory)][string]$Exe)
 
-# Exercise the delivered file without using an existing install, pairing, or system .NET 10.
+# Exercise the delivered file without an existing install, pairing, HMS SDK, or system .NET 10.
 $ErrorActionPreference = 'Stop'
 $source = Get-Item -LiteralPath $Exe
 $sandbox = [IO.Directory]::CreateTempSubdirectory('cs-test-')
@@ -18,6 +18,7 @@ function Invoke-PackageProcess([string]$Path, [string[]]$Arguments, [int]$Expect
     $start.RedirectStandardError = $true
     $start.Environment['TEMP'] = $start.Environment['TMP'] = $cache.FullName
     $start.Environment['DOTNET_MULTILEVEL_LOOKUP'] = '0'
+    $start.Environment['HUAWEI_ACCOUNT_SDK_DIR'] = Join-Path $sandbox.FullName 'missing-hms-sdk'
     $start.Environment['DOTNET_ROOT'] = $start.Environment['DOTNET_ROOT_X64'] = (Join-Path $sandbox.FullName 'absent')
     $start.Environment['PATH'] = "$env:SystemRoot\System32;$env:SystemRoot"
     foreach ($arg in $Arguments) { $start.ArgumentList.Add($arg) }
@@ -51,6 +52,10 @@ try {
     $roots = @(Get-ChildItem -LiteralPath (Join-Path $cache.FullName 'CommShare/runtime') -Directory)
     if ($roots.Count -ne 1 -or $roots[0].Name -notmatch '^[0-9A-F]{24}$') { throw 'Expected one isolated build cache.' }
     $app = $roots[0].FullName
+    $vendor = Get-ChildItem -LiteralPath $app -Recurse -File | Where-Object {
+        $_.Name -match '^(hmscore_.*|HWAccountSdk|(?:lib)?huks.*|HwDistributed.*|(?:lib)?softbus.*)\.(dll|exe)$'
+    }
+    if ($vendor) { throw "Unexpected Huawei runtime files in the standalone package: $($vendor.Name -join ', ')" }
     $desktop = Join-Path $PSScriptRoot '../src/Desktop'
     $version = ([xml](Get-Content -LiteralPath (Join-Path $desktop 'CommShare.csproj') -Raw)).Project.PropertyGroup.Version
     $fileVersion = ([xml](Get-Content -LiteralPath (Join-Path $desktop 'app.manifest') -Raw)).assembly.assemblyIdentity.version
