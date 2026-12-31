@@ -13,14 +13,15 @@ public abstract class AssignedSharingSource
 }
 public sealed class AssignedP2pSource : AssignedSharingSource
 {
-    internal AssignedP2pSource(Guid interfaceId,IPAddress address,int index):base(interfaceId,address,index){}
+    internal string AdapterDescription { get; }
+    private AssignedP2pSource(Guid interfaceId, IPAddress address, int index, string description)
+        : base(interfaceId, address, index) => AdapterDescription = description;
     public static AssignedP2pSource FromCurrentInterface(Guid interfaceId,IPAddress actualGoAddress)
     {
         TcpDirectProtocol.ValidateAddress(actualGoAddress);
-        var nic=NetworkInterface.GetAllNetworkInterfaces().SingleOrDefault(n=>Guid.TryParse(n.Id,out var id)&&id==interfaceId);
-        if(nic is null||nic.OperationalStatus!=OperationalStatus.Up||!nic.Description.StartsWith("Microsoft Wi-Fi Direct Virtual Adapter",StringComparison.Ordinal)||
-            !nic.GetIPProperties().UnicastAddresses.Any(a=>a.Address.Equals(actualGoAddress)))throw new InvalidOperationException("The owned P2P source address is not actually assigned.");
-        return new(interfaceId,actualGoAddress,nic.GetIPProperties().GetIPv4Properties().Index);
+        var nic = WifiDirectInterface.FindAssigned(interfaceId, actualGoAddress) ??
+            throw new InvalidOperationException("The owned P2P source address is not actually assigned.");
+        return new(interfaceId, actualGoAddress, nic.GetIPProperties().GetIPv4Properties().Index, nic.Description);
     }
 }
 /// <summary>Actual preferred Internet source on the specifically owned, authenticated WLAN association.</summary>

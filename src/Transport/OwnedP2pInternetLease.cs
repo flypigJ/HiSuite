@@ -28,10 +28,16 @@ public sealed class OwnedP2pInternetLease : IDisposable
         string current=registry.GetValue("NameServer") as string??"";
         return current.Split(new[]{' ',','},StringSplitOptions.RemoveEmptyEntries).Select(x=>IPAddress.Parse(x).ToString()).ToArray();
     }
-    private void ValidateIdentity()
+    private void ValidateIdentity(bool restoring = false)
     {
-        var nic=NetworkInterface.GetAllNetworkInterfaces().SingleOrDefault(x=>Guid.TryParse(x.Id,out var id)&&id==source.InterfaceId);
-        if(nic is null||!nic.Description.StartsWith("Microsoft Wi-Fi Direct Virtual Adapter",StringComparison.Ordinal)||nic.GetIPProperties().GetIPv4Properties().Index!=source.InterfaceIndex)throw new InvalidOperationException("Owned P2P interface identity changed.");
+        // Windows can drop the address and WLAN role before DNS/metric rollback.
+        // Restore only the exact adapter we changed, including its original IPv4 index.
+        var nic = restoring
+            ? NetworkInterface.GetAllNetworkInterfaces().SingleOrDefault(n => Guid.TryParse(n.Id, out var id) && id == source.InterfaceId)
+            : WifiDirectInterface.FindAssigned(source.InterfaceId, source.Address);
+        if (nic is null || nic.Description != source.AdapterDescription || !nic.Supports(NetworkInterfaceComponent.IPv4) ||
+            nic.GetIPProperties().GetIPv4Properties().Index != source.InterfaceIndex)
+            throw new InvalidOperationException("Owned P2P interface identity changed.");
     }
     internal static bool NativeDefaultRoutesDisabled(int index)
     {
@@ -105,7 +111,8 @@ public sealed class OwnedP2pInternetLease : IDisposable
         {
             try
             {
-                ValidateIdentity();string dns=automaticDns?$"Set-DnsClientServerAddress -InterfaceIndex {source.InterfaceIndex} -ResetServerAddresses":$"Set-DnsClientServerAddress -InterfaceIndex {source.InterfaceIndex} -ServerAddresses {DnsArray(originalDns)}";
+                ValidateIdentity(restoring: true);
+                string dns=automaticDns?$"Set-DnsClientServerAddress -InterfaceIndex {source.InterfaceIndex} -ResetServerAddresses":$"Set-DnsClientServerAddress -InterfaceIndex {source.InterfaceIndex} -ServerAddresses {DnsArray(originalDns)}";
                 string metric=automaticMetric?$"Set-NetIPInterface -InterfaceIndex {source.InterfaceIndex} -AddressFamily IPv4 -PolicyStore ActiveStore -AutomaticMetric Enabled":$"Set-NetIPInterface -InterfaceIndex {source.InterfaceIndex} -AddressFamily IPv4 -PolicyStore ActiveStore -AutomaticMetric Disabled -InterfaceMetric {originalMetric}";
                 WindowsNetworkCommand.Run(dns+"; "+metric);
                 var addresses=ReadStaticDns();

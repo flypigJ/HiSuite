@@ -23,6 +23,7 @@ void Reject(Action action, string name)
     try { action(); } catch (ArgumentException) { checks++; return; }
     throw new Exception(name);
 }
+WifiDirectChecks.Run(Require);
 byte[] own = Convert.FromHexString("021122334455"), peer = Convert.FromHexString("02aabbccddee");
 var ownIp = IPAddress.Parse("192.0.2.1"); var peerIp = IPAddress.Parse("192.0.2.2"); var dns = IPAddress.Parse("198.51.100.53");
 Require(PacketCodec.Checksum(Convert.FromHexString("0001f203f4f5f6f7")) == 0x220d, "RFC 1071 checksum example");

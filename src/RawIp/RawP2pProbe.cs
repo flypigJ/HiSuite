@@ -179,12 +179,7 @@ public static class RawP2pProbe
         return packet[((packet[0]&15)*4+8)..];
     }
 
-    private static NetworkInterface FindInterface(Guid id, IPAddress source)
-    {
-        var nic = NetworkInterface.GetAllNetworkInterfaces().SingleOrDefault(n => Guid.TryParse(n.Id, out var value) && value == id);
-        if (nic is null || !nic.Description.StartsWith("Microsoft Wi-Fi Direct Virtual Adapter", StringComparison.Ordinal) ||
-            !nic.GetIPProperties().UnicastAddresses.Any(a => a.Address.Equals(source)))
+    private static NetworkInterface FindInterface(Guid id, IPAddress source) =>
+        WifiDirectInterface.FindAssigned(id, source) ??
             throw new WifiDirectDisconnectedException("The source is no longer assigned to the specified Wi-Fi Direct adapter.");
-        return nic;
-    }
 }
