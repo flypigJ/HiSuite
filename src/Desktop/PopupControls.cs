@@ -506,6 +506,12 @@ internal static class PopupControls
         g.DrawImage(glyph, target, crop.X, crop.Y, crop.Width, crop.Height, GraphicsUnit.Pixel, attributes);
     }
 
+    internal static void DrawRefresh(Graphics g, Pen pen)
+    {
+        g.DrawArc(pen, -8, -8, 16, 16, 22, 313);
+        g.DrawLines(pen, new Point[] { new(3, -3), new(8, -3), new(8, -8) });
+    }
+
     internal static void ApplyWindowFrame(Control window, PopupTheme theme)
     {
         if (!window.IsHandleCreated) return;

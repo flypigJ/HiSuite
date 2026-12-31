@@ -16,6 +16,9 @@ internal sealed class TrayApplication : ApplicationContext
 
     private readonly bool connectAtLogin;
     private readonly RegisteredWaitHandle activation;
+    private readonly CancellationTokenSource shutdown = new();
+    private readonly Version installed = typeof(TrayApplication).Assembly.GetName().Version!;
+    private Task<ReleaseUpdate?>? launchCheck;
 
     internal TrayApplication(bool atLogin, WaitHandle activate, SharingGrant grant)
     {
@@ -57,6 +60,7 @@ internal sealed class TrayApplication : ApplicationContext
             if (!LoginConnection.TrySet(!menu.Login.Checked))
                 tray.ShowBalloonTip(3000, "通信共享", "无法更改登录启动设置", ToolTipIcon.Warning);
         };
+        menu.CheckUpdates.Click += (_, _) => CheckManually();
         menu.Quit.Click += (_, _) => Exit();
         tray.ContextMenuStrip = menu;
         _ = menu.Handle;
@@ -135,11 +139,40 @@ internal sealed class TrayApplication : ApplicationContext
     private async void PrepareOnLaunch(object? sender, EventArgs args)
     {
         Application.Idle -= PrepareOnLaunch;
+        _ = CheckOnLaunchAsync(shutdown.Token);
         if (!connectAtLogin) await ShowPopupAsync();
         if (popup.IsDisposed) return;
         if (connectAtLogin && popup.IsGrantReady && popup.CanUseSavedPhone && autoConnect.Mode != AutoConnectMode.Offline)
             await popup.ConnectSavedPhoneAsync(atLogin: true);
         autoConnect.Start();
+    }
+
+    private Task<ReleaseUpdate?> FetchUpdateAsync(CancellationToken token) =>
+        Task.Run(() => ReleaseUpdate.CheckAsync(installed, token));
+
+    private async Task CheckOnLaunchAsync(CancellationToken token)
+    {
+        var check = launchCheck = FetchUpdateAsync(token);
+        var update = await check;
+        if (launchCheck == null || token.IsCancellationRequested || popup.IsDisposed) return;
+        launchCheck = null;
+        if (update is { Available: true })
+            NetworkNotifications.ShowUpdate(update, HwCommShare.Independent.ProductStorage.Root);
+    }
+
+    private void CheckManually()
+    {
+        // Take over an in-flight startup check, so it cannot also show a notification.
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token);
+        var check = launchCheck ?? FetchUpdateAsync(cancel.Token);
+        launchCheck = null;
+        menu.CheckUpdates.Enabled = false;
+        try { UpdateDialog.Show(installed, check); }
+        finally
+        {
+            cancel.Cancel();
+            if (!menu.IsDisposed) menu.CheckUpdates.Enabled = true;
+        }
     }
 
     private void ThemeChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs args)
@@ -196,6 +229,8 @@ internal sealed class TrayApplication : ApplicationContext
     {
         activation.Unregister(null);
         Application.Idle -= PrepareOnLaunch;
+        shutdown.Cancel();
+        shutdown.Dispose();
         Microsoft.Win32.SystemEvents.UserPreferenceChanged -= ThemeChanged;
         tray.Visible = false;
         menu.Dispose();

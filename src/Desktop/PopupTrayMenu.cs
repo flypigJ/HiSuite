@@ -7,7 +7,7 @@ namespace CommShare.Desktop;
 // Each setting is a single checkable menu item, including its switch.
 internal sealed class TrayMenu : ContextMenuStrip
 {
-    private enum Kind { Open, Setting, Exit }
+    private enum Kind { Open, Setting, Update, Exit }
     private readonly Font labelFont = new(PopupTheme.Typeface, 9f);
     private readonly Bitmap exitGlyph = SignalArtwork.LoadGlyph("exit.png");
     private PopupTheme theme = PopupTheme.Current;
@@ -17,6 +17,7 @@ internal sealed class TrayMenu : ContextMenuStrip
     internal readonly ToolStripMenuItem Offline = new Row("无网时连接已配对手机", Kind.Setting);
     internal readonly ToolStripMenuItem Account = new Row("同账号自动连接", Kind.Setting);
     internal readonly ToolStripMenuItem Login = new Row("登录后自动连接", Kind.Setting);
+    internal readonly ToolStripMenuItem CheckUpdates = new Row("检查更新", Kind.Update);
     internal readonly ToolStripMenuItem Quit = new Row("退出", Kind.Exit);
 
     internal TrayMenu()
@@ -26,7 +27,7 @@ internal sealed class TrayMenu : ContextMenuStrip
         Font = labelFont;
         Offline.ToolTipText = "开盖、唤醒或断网时自动连接，可能使用手机流量。与同账号自动连接二选一。";
         Items.AddRange(new ToolStripItem[] { OpenPanel, usage, new ToolStripSeparator(), Offline, Account, Login,
-            new ToolStripSeparator(), Quit });
+            new ToolStripSeparator(), CheckUpdates, Quit });
         ApplyTheme(theme);
         MeasureRows();
     }
@@ -135,6 +136,16 @@ internal sealed class TrayMenu : ContextMenuStrip
             {
                 if (kind == Kind.Open && menu.logo is { } icon)
                     g.DrawIconUnstretched(icon, new Rectangle(x, middle - icon.Height / 2, icon.Width, icon.Height));
+                if (kind == Kind.Update)
+                {
+                    var frame = g.Save();
+                    g.TranslateTransform(x + D(8), middle);
+                    float scale = D(12) / 16f;
+                    g.ScaleTransform(scale, scale);
+                    using var pen = new Pen(label, 1.9f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                    PopupControls.DrawRefresh(g, pen);
+                    g.Restore(frame);
+                }
                 if (kind == Kind.Exit)
                 {
                     int edge = D(18);

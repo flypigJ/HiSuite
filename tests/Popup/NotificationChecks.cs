@@ -50,6 +50,17 @@ internal static class NotificationChecks
             throw new Exception("Expected a legible mark on transparent pixels.");
     }
 
+    private static void CheckUpdateAction(ToastNotification toast)
+    {
+        const string page = "https://github.com/flypigJ/commshare/releases/tag/v1.2";
+        var root = toast.Content.DocumentElement;
+        if (root.GetAttribute("activationType") != "protocol" || root.GetAttribute("launch") != page ||
+            root.SelectSingleNode("actions/action") is not Windows.Data.Xml.Dom.XmlElement button ||
+            button.GetAttribute("content") != "下载" || button.GetAttribute("activationType") != "protocol" ||
+            button.GetAttribute("arguments") != page || !root.InnerText.Contains("v1.2"))
+            throw new Exception("Update must open the exact release from both the notification and its button.");
+    }
+
     internal static void Run(string directory, bool native)
     {
         CheckIconSizes();
@@ -93,11 +104,14 @@ internal static class NotificationChecks
         if (hint.Tag != "phone-wifi" || !hint.Content.GetXml().Contains("请检查手机 Wi-Fi 是否已开启"))
             throw new Exception("Missing phone Wi-Fi guidance in the Windows notification.");
         Console.WriteLine("Passed: manual, auto-ready, actual fallback, recovery, retry and combined notifications.");
+        var update = NetworkNotifications.CreateUpdateToast(UpdateChecks.Sample());
+        CheckUpdateAction(update);
         if (!native) return;
 
         string id = "CommShare.Checks." + Guid.NewGuid().ToString("N");
         var toast = NetworkNotifications.CreateToast(Connected | Fallback);
         toast.SuppressPopup = true;
+        update.SuppressPopup = true;
         try
         {
             var ink = NetworkNotifications.NotificationInk;
@@ -105,29 +119,33 @@ internal static class NotificationChecks
             toast.Activated += (_, _) => { };
             Exception? failure = null;
             toast.Failed += (_, args) => failure = args.ErrorCode;
+            update.Failed += (_, args) => failure = args.ErrorCode;
             notifier.Show(toast);
+            notifier.Show(update);
             for (int i = 0; i < 50; i++)
             {
                 Application.DoEvents();
                 Thread.Sleep(80);
                 if (failure != null) throw failure;
-                var item = ToastNotificationManager.History.GetHistory(id)
-                    .FirstOrDefault(t => t.Group == toast.Group && t.Tag == toast.Tag);
-                if (item == null) continue;
+                var history = ToastNotificationManager.History.GetHistory(id);
+                var item = history.FirstOrDefault(t => t.Group == toast.Group && t.Tag == toast.Tag);
+                var download = history.FirstOrDefault(t => t.Group == update.Group && t.Tag == update.Tag);
+                if (item == null || download == null) continue;
+                CheckUpdateAction(download);
                 var xml = item.Content.GetXml();
                 if (!xml.Contains(NetworkNotifications.Connected) || !xml.Contains(NetworkNotifications.Fallback))
                     throw new Exception("Unexpected notification text.");
                 using var key = Registry.CurrentUser.OpenSubKey(@"Software\Classes\AppUserModelId\" + id);
                 using var saved = new Bitmap((string)key!.GetValue("IconUri")!);
                 CheckNotificationMark(saved, ink);
-                Console.WriteLine("Passed: Windows retained the silent test notification with both lines and a transparent source icon.");
+                Console.WriteLine("Passed: Windows retained both the network notice and the clickable release action.");
                 return;
             }
             throw new Exception("Windows did not retain the test notification.");
         }
         finally
         {
-            try { ToastNotificationManager.History.Remove(toast.Tag, toast.Group, id); }
+            try { ToastNotificationManager.History.Clear(id); }
             finally { Registry.CurrentUser.DeleteSubKey(@"Software\Classes\AppUserModelId\" + id, false); }
         }
     }

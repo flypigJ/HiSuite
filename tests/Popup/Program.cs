@@ -11,6 +11,11 @@ internal static partial class PopupChecks
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args is ["--check-updates" or "--check-updates-live"])
+        {
+            UpdateChecks.RunAsync(args[0] == "--check-updates-live").GetAwaiter().GetResult();
+            return;
+        }
         if (args is ["--check-startup"])
         {
             CheckStartup();
@@ -263,6 +268,11 @@ internal static partial class PopupChecks
         if (args is ["--check-motion-96" or "--check-discovery-96" or "--check-menu-96", _])
             Application.SetHighDpiMode(HighDpiMode.DpiUnaware);
         ApplicationConfiguration.Initialize();
+        if (args is ["--check-update-dialog"])
+        {
+            UpdateChecks.CheckDialog();
+            return;
+        }
         if (args is ["--check-driver", var preview])
         {
             CheckDriverDialog(preview);

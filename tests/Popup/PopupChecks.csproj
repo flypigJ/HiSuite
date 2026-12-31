@@ -17,6 +17,7 @@
     <Compile Include="../../src/Desktop/AutoConnect*.cs;../../src/Desktop/OfflineCheck.cs" />
     <Compile Include="../../src/Desktop/Tile*.cs" />
     <Compile Include="../../src/Desktop/NetworkNotifications.cs" />
+    <Compile Include="../../src/Desktop/ReleaseUpdate.cs" />
     <Compile Include="../../src/Desktop/DesktopStartup.cs" />
     <Compile Include="../../src/Desktop/WifiRadio.cs" />
     <Compile Include="../../src/Identity/IndependentIdentityStore.cs;../../src/Identity/IndependentBindingStore.cs;../../src/Identity/WindowsDeviceInfo.cs;../../src/Identity/SameAccountTrustStore.cs;../../src/Identity/RfcommChannelCache.cs;../../src/Identity/MemoryTrimmer.cs" />

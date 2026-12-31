@@ -44,6 +44,8 @@ Six-digit pairing, manual sharing and **Connect when offline** work without Huaw
 >
 > Downloading [Npcap](https://npcap.com/#download) requires internet access. We recommend using Wi-Fi for your first connection.
 
+CommShare checks GitHub for a newer stable release in the background at startup. You can also right-click the tray icon and choose **检查更新** (Check for updates). If an update is available, click **下载** (Download) to open its release page. After downloading, quit CommShare from the system tray and replace `CommShare.exe`.
+
 ## Switch networks
 
 The line below the phone name shows the active network. The check mark shows your selection. When you see **电脑使用 Wi-Fi**, your phone is connected and on standby.

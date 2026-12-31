@@ -20,8 +20,8 @@ internal static partial class PopupChecks
             Pump(230);
             var items = menu.Items.OfType<ToolStripMenuItem>().ToArray();
             Console.WriteLine($"{name}: dpi={menu.DeviceDpi} size={menu.Size}");
-            if (menu.DropShadowEnabled || items.Length != 5 || !menu.Visible || menu.Width < D(178) || menu.Width > D(210) ||
-                menu.Height > D(190) || (first != null && first != menu.Size))
+            if (menu.DropShadowEnabled || items.Length != 6 || !menu.Visible || menu.Width < D(178) || menu.Width > D(210) ||
+                menu.Height > D(220) || (first != null && first != menu.Size))
                 throw new Exception("Tray menu dimensions changed or overflowed.");
             first = menu.Size;
             foreach (var row in items)
@@ -36,6 +36,9 @@ internal static partial class PopupChecks
 
         menu.SetState(AutoConnectMode.SameAccount, paired: false, atLogin: false);
         Check("unpaired-dark", PopupTheme.Dark);
+        if (!menu.CheckUpdates.Enabled || menu.CheckUpdates.Text != "检查更新" ||
+            menu.GetNextItem(menu.CheckUpdates, ArrowDirection.Down) != menu.Quit)
+            throw new Exception("Checking for updates should be available before pairing, above Quit.");
         if (!menu.Account.Checked || menu.Offline.Enabled || menu.Login.Enabled ||
             menu.GetNextItem(menu.OpenPanel, ArrowDirection.Down) != menu.Account)
             throw new Exception("Unavailable options must be skipped when navigating.");

@@ -73,7 +73,7 @@ internal static class NetworkNotifications
         Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
             "SystemUsesLightTheme", 1) is 0 ? Color.White : Color.FromArgb(25, 25, 25);
 
-    internal static void Show(NetworkNotice notice, NotifyIcon tray, Action open, string directory)
+    private static bool TryShow(string directory, Func<ToastNotification> create)
     {
         try
         {
@@ -85,17 +85,49 @@ internal static class NetworkNotifications
             }
             // Windows applies the user's notification settings on Show. The
             // first Setting read for a new portable app can return E_NOTFOUND.
-            var toast = CreateToast(notice);
-            toast.Activated += (_, _) => open();
-            notifier.Show(toast);
+            notifier.Show(create());
+            return true;
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or
             InvalidOperationException or System.Security.SecurityException or ExternalException or ArgumentException)
         {
-            // A portable installation can run without permission to register
-            // its own notification source. Keep the existing native tray path.
-            tray.ShowBalloonTip(5000, "通信共享", string.Join(Environment.NewLine, Lines(notice)), ToolTipIcon.None);
+            return false;
         }
+    }
+
+    internal static void Show(NetworkNotice notice, NotifyIcon tray, Action open, string directory)
+    {
+        if (TryShow(directory, () =>
+        {
+            var toast = CreateToast(notice);
+            toast.Activated += (_, _) => open();
+            return toast;
+        })) return;
+        // Keep the existing tray fallback for network notices on portable installs.
+        tray.ShowBalloonTip(5000, "通信共享", string.Join(Environment.NewLine, Lines(notice)), ToolTipIcon.None);
+    }
+
+    internal static void ShowUpdate(ReleaseUpdate update, string directory) =>
+        TryShow(directory, () => CreateUpdateToast(update));
+
+    internal static ToastNotification CreateUpdateToast(ReleaseUpdate update)
+    {
+        // Windows opens the approved GitHub page even if the tray has since exited.
+        var xml = new XmlDocument();
+        xml.LoadXml($"""
+            <toast activationType="protocol" launch="{update.Page}">
+              <visual><binding template="ToastGeneric">
+                <text>CommShare v{update.Version} 已发布</text>
+                <text>点击下载，前往 GitHub 查看更新内容并获取新版。</text>
+              </binding></visual>
+              <actions><action content="下载" activationType="protocol" arguments="{update.Page}"/></actions>
+              <audio silent="true"/>
+            </toast>
+            """);
+        return new ToastNotification(xml)
+        {
+            Tag = "latest", Group = "updates", ExpirationTime = DateTimeOffset.Now.AddDays(1)
+        };
     }
 
     internal static Bitmap NotificationIcon(Color ink)

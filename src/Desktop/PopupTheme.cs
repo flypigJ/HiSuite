@@ -256,8 +256,7 @@ internal sealed class ActionButton : Button
                 }
                 break;
             case ActionGlyph.Refresh:
-                g.DrawArc(pen, -8, -8, 16, 16, 22, 313);
-                g.DrawLines(pen, new Point[] { new(3, -3), new(8, -3), new(8, -8) });
+                PopupControls.DrawRefresh(g, pen);
                 break;
             case ActionGlyph.Switch:
                 g.DrawLines(pen, new Point[] { new(-8, -4), new(8, -4), new(4, -8) });
