@@ -6,6 +6,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <ItemGroup><Compile Include="../common/NativeWlanReadOnly.cs" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="WindowsSharingRuntime" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="CommShare.Checks" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="CommShare" /></ItemGroup>

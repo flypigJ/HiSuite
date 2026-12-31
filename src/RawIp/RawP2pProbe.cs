@@ -182,7 +182,7 @@ public static class RawP2pProbe
     private static NetworkInterface FindInterface(Guid id, IPAddress source)
     {
         var nic = NetworkInterface.GetAllNetworkInterfaces().SingleOrDefault(n => Guid.TryParse(n.Id, out var value) && value == id);
-        if (nic is null || !nic.Description.StartsWith("Microsoft Wi-Fi Direct Virtual Adapter", StringComparison.Ordinal) ||
+        if (nic is null || !NativeWlanReadOnly.IsWifiDirectGroupOwner(nic) ||
             !nic.GetIPProperties().UnicastAddresses.Any(a => a.Address.Equals(source)))
             throw new WifiDirectDisconnectedException("The source is no longer assigned to the specified Wi-Fi Direct adapter.");
         return nic;
