@@ -15,6 +15,32 @@ internal static partial class PopupChecks
     [DllImport("user32.dll")]
     private static extern bool GetWindowRect(nint handle, out Frame bounds);
 
+    internal static void CaptureDialog(TaskDialog dialog, string path)
+    {
+        nint handle = dialog.Handle;
+        // A standalone check has no foreground tray owner. Raise only our own dialog.
+        const uint noSize = 1, noMove = 2, noActivate = 0x10;
+        if (!SetWindowPos(handle, -1, 0, 0, 0, 0, noSize | noMove | noActivate))
+            throw new Exception("Could not present the system dialog.");
+        DwmFlush();
+        // GetWindowRect includes the invisible resizing border.
+        const int ExtendedFrameBounds = 9;
+        if (!GetWindowRect(handle, out var window) ||
+            DwmGetWindowAttribute(handle, ExtendedFrameBounds, out var frame, Marshal.SizeOf<Frame>()) != 0)
+            throw new Exception("Unable to read the system dialog bounds.");
+        var area = Rectangle.FromLTRB(frame.Left, frame.Top, frame.Right, frame.Bottom);
+        if (!Screen.FromHandle(handle).Bounds.Contains(area)) throw new Exception("Dialog is off screen.");
+        foreach (int x in new[] { area.Left + 20, area.Left + area.Width / 2, area.Right - 20 })
+        foreach (int y in new[] { area.Top + 20, area.Top + area.Height / 2, area.Bottom - 20 })
+            if (GetAncestor(WindowFromPoint(new Point(x, y)), 2) != handle)
+                throw new Exception("The system dialog was obscured.");
+        using var image = new Bitmap(area.Width, area.Height);
+        using (var g = Graphics.FromImage(image))
+            g.CopyFromScreen(area.Location, Point.Empty, area.Size);
+        image.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+        Console.WriteLine($"{Path.GetFileName(path)}: visible={area.Size}, hidden margins={frame.Left-window.Left},{window.Right-frame.Right}");
+    }
+
     // The harness contains the production TaskDialogPage but no downloader.
     private static void CheckDriverDialog(string directory)
     {
@@ -48,24 +74,7 @@ internal static partial class PopupChecks
                 if (page.BoundDialog is not { } dialog) return;
                 try
                 {
-                    DwmFlush();
-                    nint handle = dialog.Handle;
-                    // GetWindowRect includes the invisible resizing border.
-                    const int ExtendedFrameBounds = 9;
-                    if (!GetWindowRect(handle, out var window) ||
-                        DwmGetWindowAttribute(handle, ExtendedFrameBounds, out var frame, Marshal.SizeOf<Frame>()) != 0)
-                        throw new Exception("Unable to read the system dialog bounds.");
-                    var area = Rectangle.FromLTRB(frame.Left, frame.Top, frame.Right, frame.Bottom);
-                    if (!Screen.FromHandle(handle).Bounds.Contains(area)) throw new Exception("Dialog is off screen.");
-                    foreach (int x in new[] { area.Left + 20, area.Right - 20 })
-                    foreach (int y in new[] { area.Top + 20, area.Bottom - 20 })
-                        if (GetAncestor(WindowFromPoint(new Point(x, y)), 2) != handle)
-                            throw new Exception("Driver dialog was obscured.");
-                    using var image = new Bitmap(area.Width, area.Height);
-                    using (var g = Graphics.FromImage(image))
-                        g.CopyFromScreen(area.Location, Point.Empty, area.Size);
-                    image.Save(Path.Combine(directory, locale + ".png"), System.Drawing.Imaging.ImageFormat.Png);
-                    Console.WriteLine($"{locale}: visible={area.Size}, hidden margins={frame.Left-window.Left},{window.Right-frame.Right}");
+                    CaptureDialog(dialog, Path.Combine(directory, locale + ".png"));
                     captured = true;
                 }
                 catch (Exception ex) { failure = ex; }

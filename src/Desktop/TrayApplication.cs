@@ -173,7 +173,7 @@ internal sealed class TrayApplication : ApplicationContext
         var check = launchCheck ?? FetchUpdateAsync(cancel.Token);
         launchCheck = null;
         menu.CheckUpdates.Enabled = false;
-        try { UpdateDialog.Show(installed, check); }
+        try { UpdateDialog.Show(installed, check, appIcon); }
         finally
         {
             cancel.Cancel();

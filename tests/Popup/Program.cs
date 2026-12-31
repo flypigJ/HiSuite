@@ -268,9 +268,9 @@ internal static partial class PopupChecks
         if (args is ["--check-motion-96" or "--check-discovery-96" or "--check-menu-96", _])
             Application.SetHighDpiMode(HighDpiMode.DpiUnaware);
         ApplicationConfiguration.Initialize();
-        if (args is ["--check-update-dialog"])
+        if (args is ["--check-update-dialog"] or ["--check-update-dialog", _])
         {
-            UpdateChecks.CheckDialog();
+            UpdateChecks.CheckDialog(args.Length == 2 ? args[1] : null);
             return;
         }
         if (args is ["--check-driver", var preview])

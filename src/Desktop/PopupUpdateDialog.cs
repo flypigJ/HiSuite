@@ -1,14 +1,18 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace CommShare.Desktop;
 
 internal static class UpdateDialog
 {
-    internal static void Show(Version installed, Task<ReleaseUpdate?> check)
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SendMessage(nint hwnd, uint message, nint wParam, nint lParam);
+
+    internal static void Show(Version installed, Task<ReleaseUpdate?> check, Icon appIcon)
     {
         var download = new TaskDialogButton("下载");
-        var progress = CheckingPage(installed, check, download);
+        var progress = CheckingPage(installed, check, download, appIcon);
         if (TaskDialog.ShowDialog(progress) != download || !check.IsCompletedSuccessfully ||
             check.Result is not { Available: true } result) return;
         try { Process.Start(new ProcessStartInfo(result.Page) { UseShellExecute = true })?.Dispose(); }
@@ -18,7 +22,8 @@ internal static class UpdateDialog
         }
     }
 
-    internal static TaskDialogPage CheckingPage(Version installed, Task<ReleaseUpdate?> check, TaskDialogButton download)
+    internal static TaskDialogPage CheckingPage(Version installed, Task<ReleaseUpdate?> check, TaskDialogButton download,
+        Icon appIcon)
     {
         string current = "当前版本 v" + installed.ToString(installed.Revision > 0 ? 4 : installed.Build > 0 ? 3 : 2);
         var progress = new TaskDialogPage
@@ -32,6 +37,10 @@ internal static class UpdateDialog
         };
         progress.Created += async (_, _) =>
         {
+            // An ownerless task dialog inherits the Windows host's generic caption icon.
+            // The same HWND and tray-owned icon live across page navigation.
+            const uint wmSetIcon = 0x80;
+            SendMessage(progress.BoundDialog!.Handle, wmSetIcon, 0, appIcon.Handle);
             // Even a completed startup check must wait for the native dialog to be ready.
             await Task.Yield();
             var result = await check;

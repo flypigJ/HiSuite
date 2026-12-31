@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 
 namespace CommShare.Desktop;
 
@@ -43,28 +44,46 @@ internal static class UpdateChecks
     internal static ReleaseUpdate Sample() => Read(Page + "v1.2", 2).GetAwaiter().GetResult()
         ?? throw new Exception("Missing update notification input.");
 
-    internal static void CheckDialog()
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SendMessage(nint hwnd, uint message, nint wParam, nint lParam);
+
+    internal static void CheckDialog(string? directory = null)
     {
+        if (directory != null) Directory.CreateDirectory(directory);
         using var menu = new TrayMenu();
+        using var icon = SignalArtwork.TrayIcon(SystemInformation.SmallIconSize);
         _ = menu.Handle;
         foreach (bool cancel in new[] { true, false })
         {
             var completion = new TaskCompletionSource<ReleaseUpdate?>(TaskCreationOptions.RunContinuationsAsynchronously);
             var download = new TaskDialogButton("下载");
-            var page = UpdateDialog.CheckingPage(Installed, completion.Task, download);
-            using var timer = new System.Windows.Forms.Timer { Interval = 250 };
+            var page = UpdateDialog.CheckingPage(Installed, completion.Task, download, icon);
+            using var timer = new System.Windows.Forms.Timer { Interval = directory == null ? 250 : 500 };
             TaskDialog? dialog = null;
+            Exception? failure = null;
             int attempts = 0;
             page.Created += (_, _) => { dialog = page.BoundDialog; timer.Start(); };
             timer.Tick += (_, _) =>
             {
-                if (cancel || ++attempts > 12) dialog!.Close();
-                else if (!completion.Task.IsCompleted) completion.SetResult(Sample());
-                else if (page.BoundDialog == null) download.PerformClick();
+                if (++attempts > 12) { dialog!.Close(); return; }
+                if (!cancel && !completion.Task.IsCompleted) { completion.SetResult(Sample()); return; }
+                if (!cancel && page.BoundDialog != null) return;
+                try
+                {
+                    const uint wmGetIcon = 0x7F;
+                    if (SendMessage(dialog!.Handle, wmGetIcon, 0, 0) != icon.Handle)
+                        throw new Exception("Native update window lost the CommShare caption icon.");
+                    if (directory != null)
+                        PopupChecks.CaptureDialog(dialog, Path.Combine(directory, cancel ? "checking.png" : "available.png"));
+                    if (cancel) dialog!.Close();
+                    else download.PerformClick();
+                }
+                catch (Exception ex) { failure = ex; dialog!.Close(); }
             };
             // Exercise the native page change and button without launching a browser.
             var result = TaskDialog.ShowDialog(page);
             timer.Stop();
+            if (failure != null) throw failure;
             if ((result == download) == cancel) throw new Exception("Unexpected native update action.");
             completion.TrySetResult(Sample());
             Application.DoEvents();
