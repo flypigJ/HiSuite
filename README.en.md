@@ -48,6 +48,8 @@ Six-digit pairing, manual sharing and **Connect when offline** work without Huaw
 
 The line below the phone name shows the active network. The check mark shows your selection. When you see **电脑使用 Wi-Fi**, your phone is connected and on standby.
 
+CommShare remembers your last mode selection across reconnects and sign-ins. Automatic network changes leave that selection intact.
+
 | Panel option | When to use it |
 | --- | --- |
 | **自动切换** (Automatic, default) | Prefer Wi-Fi. If Wi-Fi loses internet access, CommShare tries your phone and switches back when Wi-Fi recovers. |

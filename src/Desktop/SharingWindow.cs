@@ -9,6 +9,20 @@ namespace CommShare.Desktop;
 
 internal sealed class SharingWindow : Form
 {
+    private static string RouteFile => Path.Combine(ProductStorage.Root, "preferred-route.json");
+    private string savedRoute = ReadSavedRoute();
+
+    internal static string ReadSavedRoute()
+    {
+        try
+        {
+            var value = ProductStorage.ReadJson(RouteFile);
+            string? mode = value is { ValueKind: JsonValueKind.String } ? value.Value.GetString() : null;
+            return mode is "phone" or "wifi" ? mode : "auto";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return "auto"; }
+    }
+
     private const int PopupWidth = 256;
     private const string BluetoothBusy = "蓝牙通道被占用，请重开手机蓝牙";
     private PopupTheme theme = PopupTheme.Current;
@@ -361,8 +375,7 @@ internal sealed class SharingWindow : Form
         {
             notice = null;
             ManualStartRequested?.Invoke();
-            StartSharing();
-            if (session.HasValue) grant.SetRoutePreference("phone");
+            StartSharing(preferPhone: true);
             RefreshState();
         });
         else Run(PrimaryAction);
@@ -659,12 +672,14 @@ internal sealed class SharingWindow : Form
         }
     }
 
-    private void StartSharing(SharingTrigger trigger = SharingTrigger.Manual, bool requireAccountProof = false)
+    private void StartSharing(SharingTrigger trigger = SharingTrigger.Manual, bool requireAccountProof = false, bool preferPhone = false)
     {
         if (!IsGrantReady) return;
         EnsureSessionWatcher();
         Guid id = Guid.NewGuid();
         grant.Start(id, requireAccountProof);
+        if (preferPhone) grant.SetRoutePreference("phone");
+        else if (savedRoute != "auto") grant.SetRoutePreference(savedRoute);
         sessionRequiresAccountProof = requireAccountProof;
         requestedAt = DateTimeOffset.UtcNow;
         notifications.Begin(trigger);
@@ -759,6 +774,12 @@ internal sealed class SharingWindow : Form
         }
         notice = null;
         grant.SetRoutePreference(target);
+        savedRoute = target;
+        try { ProductStorage.WriteJson(RouteFile, target); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            notice = "已切换，但未能保存偏好";
+        }
         RefreshState();
     }
 
@@ -907,7 +928,7 @@ internal sealed class SharingWindow : Form
         bool showRoutes = false;
         SignalReading badge = default;
         var activity = Traffic.None;
-        string routePreference = "auto";
+        string routePreference = savedRoute;
         string? wifiHint = null;
         bool mobile = false, limitedWifi = false;
         Color statusColor = theme.Muted;
@@ -940,7 +961,7 @@ internal sealed class SharingWindow : Form
             SignalReading signal = ready && !cleaning ? signals?.Snapshot(wifi) ?? new(null, wifi) : default;
 
             string? activeNetwork = Value(status, "activeNetwork");
-            routePreference = Value(status, "routePreference") ?? "auto";
+            routePreference = Value(status, "routePreference") ?? savedRoute;
             lastWifiConnected = status is { ValueKind: JsonValueKind.Object } stObj &&
                 stObj.TryGetProperty("wifiConnected", out var wc) && wc.ValueKind == JsonValueKind.True;
             showRoutes = ready && !cleaning;

@@ -25,6 +25,7 @@ internal static partial class PopupChecks
             "The startup tile must open pairing before the first popup or connection");
         File.WriteAllBytes(Path.Combine(samples, "pair.bin"), frame.Render(popup.Tile).ToArray());
         SeedPairing();
+        Require(SharingWindow.ReadSavedRoute() == "auto", "Expected auto preference");
         var atlas = TileFrame.IconSheet();
         Require(atlas.Length == 10496 && atlas.Take(4096).Any(v => v > 100) &&
             atlas.Skip(4096).Chunk(1600).All(c => c.Any(v => v > 160)), "Missing app icon layer");
@@ -59,6 +60,7 @@ internal static partial class PopupChecks
         Click(TileCommand.Disable);
         Require(popup.Tile.Phase == TilePhase.Standby && popup.Tile.Route == "wifi", "Wi-Fi standby");
         File.WriteAllBytes(Path.Combine(samples, "wifi.bin"), frame.Render(popup.Tile with {Phone = mobile.Phone}).ToArray());
+        Require(SharingWindow.ReadSavedRoute() == "wifi", "Remember Wi-Fi");
         var standby = frame.Render(popup.Tile with { Signal = new(4, null, "wifi", false) }).ToArray();
         var occupied = Enumerable.Range(0, TileFrame.Width * TileFrame.Height)
             .Where(i => standby[TileFrame.Mask + i] > 35).Select(i => i % TileFrame.Width).ToArray();
@@ -66,7 +68,9 @@ internal static partial class PopupChecks
             "Standby bars are not centered");
         Click(TileCommand.Enable);
         Require(popup.Tile.Phase == TilePhase.Mobile && popup.Tile.Route == "phone", "Resume from standby");
+        Require(SharingWindow.ReadSavedRoute() == "phone", "Remember mobile data");
         Click(TileCommand.Auto);
+        Require(SharingWindow.ReadSavedRoute() == "auto", "Expected auto preference");
         Require(popup.Tile.Route == "auto", "Auto command");
         SharingGrant.WriteStatus("auto", "wifi-limited");
         popup.ApplyTheme(PopupTheme.Dark);
