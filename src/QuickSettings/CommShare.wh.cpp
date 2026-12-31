@@ -15,6 +15,7 @@
 #define WH_WINRT_WINUI2
 #include <windows.h>
 #include <windhawk_utils.h>
+#include <winrt/Windows.ApplicationModel.Core.h>
 #include <winrt/Windows.ApplicationModel.DataTransfer.h>
 #include "TileGrid.h"
 #include "TrayLink.h"
@@ -35,6 +36,7 @@ std::atomic<bool> leaving{false};
 std::atomic<DWORD> ownerThread{0};
 std::mutex dispatcherLock;
 Dispatcher dispatcher{nullptr};
+C::GridViewItem launchItem{nullptr};
 std::thread deferred;
 winrt::handle stop;
 constexpr wchar_t prefs[] = LR"(Software\CommShare\QuickSettings)";
@@ -107,7 +109,7 @@ class Flyout {
         },44);
         if (!group) return false;
         auto list = named(group,L"RootGridView").try_as<C::GridView>();
-        if (!list || !list.ItemsSource() || !list.Items().Size() || list.ActualHeight()<40) return false;
+        if (!list || !list.IsLoaded() || !list.ItemsSource() || !list.Items().Size() || list.ActualHeight()<40) return false;
         if (content && list==content->control() && content->attached()) return true;
         detach();
         pager=group.as<X::FrameworkElement>();
@@ -121,7 +123,7 @@ class Flyout {
                 if (!foreground() || leaving || dragging) return;
                 link.click(request);
                 schedule(1);
-            });
+            },std::exchange(launchItem,nullptr));
         guard(true);
         needsLayout = true;
         pagePending = true;
@@ -142,25 +144,29 @@ class Flyout {
     void tick() {
         timer.Stop();
         if (leaving) return;
-        if (!foreground()) {
+        // A measured grid can be populated before Win+A gets focus. Only
+        // visible panels should keep polling the tray or accept commands.
+        bool showing=foreground();
+        if (!content || (showing && (!content->attached() || !content->control().IsLoaded()))) {
+            installing = true;
+            bool available=locate();
+            installing = false;
+            if (!available) {
+                if (++attempts<16) schedule(75);
+                else detach();
+                return;
+            }
+        }
+        attempts=0;
+        if (!showing) {
             if (++inactive<4) { schedule(50); return; }
-            if (content) content->view().close();
+            content->view().close();
             link.reset();
             dragging=false;
             if (needsLayout) { guard(false); needsLayout=false; }
             return;
         }
         inactive=0;
-        if (!content || !content->attached() || !content->control().IsLoaded()) {
-            installing = true;
-            bool available=locate();
-            installing = false;
-            if (!available) {
-                if (++attempts<16) schedule(75);
-                return;
-            }
-        }
-        attempts=0;
         if (!dragging && content->refresh(needsLayout)) pagePending=true;
         if (needsLayout && content->control().Items().Size()==uint32_t(content->count()) &&
             content->control().ItemsPanelRoot()) {
@@ -182,7 +188,7 @@ public:
         });
     }
     bool same(X::FrameworkElement const& view) { return root.get()==view; }
-    void focus() {
+    void prepare() {
         if (installing || dragging) return;
         if (!timer.IsEnabled()) {
             needsLayout = true;
@@ -239,6 +245,71 @@ public:
 };
 
 std::unique_ptr<Flyout> active;
+bool useDispatcher(Dispatcher const& target) {
+    if (!target || !target.HasThreadAccess() || leaving) return false;
+    if (!ownerThread) {
+        std::lock_guard lock(dispatcherLock);
+        if (!ownerThread && !leaving) {
+            dispatcher=target;
+            ownerThread=GetCurrentThreadId();
+        }
+    }
+    return ownerThread==GetCurrentThreadId() && !leaving;
+}
+void prepareView(X::FrameworkElement const& view) {
+    if (!view || !useDispatcher(view.Dispatcher())) return;
+    if (!active || !active->same(view)) active=std::make_unique<Flyout>(view);
+    active->prepare();
+}
+
+// ShellHost can already have a Quick Settings view when CommShare starts.
+// Use the owning XAML dispatcher. Never activate the window to discover it.
+void prepareExistingView() noexcept {
+    if (leaving || ownerThread) return;
+    try {
+        auto window=X::Window::Current();
+        if (!window || !useDispatcher(window.Dispatcher())) return;
+        // A DesktopWindowXamlSource can have a working dispatcher but a null
+        // Window.Content. Keep the item detached until the shell supplies its view.
+        launchItem=TileView::createItem();
+        auto find=[](X::DependencyObject const& root) {
+            auto match=[](auto const& node){ return winrt::get_class_name(node)==L"ControlCenter.ControlCenterView"; };
+            if (root && match(root)) return root.as<X::FrameworkElement>();
+            return descend(root,match,24).try_as<X::FrameworkElement>();
+        };
+        auto view=find(window.Content());
+        if (!view) {
+            for (auto const& popup : M::VisualTreeHelper::GetOpenPopups(window))
+                if ((view=find(popup.Child()))) break;
+        }
+        prepareView(view);
+    } catch (...) { Wh_Log(L"CommShare: waiting for Quick Settings layout"); }
+}
+
+void prepareOnLaunch(DWORD windowThread) noexcept {
+    try { winrt::init_apartment(winrt::apartment_type::multi_threaded); }
+    catch (...) { return; }
+    try {
+        using namespace winrt::Windows::ApplicationModel::Core;
+        for (auto const& view : CoreApplication::Views()) {
+            if (leaving || ownerThread) break;
+            try {
+                // Wait on this worker so no startup callback survives unloading.
+                // On desktop XAML islands CoreApplicationView.Dispatcher can
+                // return ERROR_NOT_FOUND even though the CoreWindow is live.
+                auto window=view.CoreWindow();
+                if (!window) continue;
+                auto target=window.Dispatcher();
+                if (!target) continue;
+                target.RunAsync(winrt::Windows::UI::Core::CoreDispatcherPriority::Normal,[windowThread] {
+                    if (GetCurrentThreadId()==windowThread) prepareExistingView();
+                }).get();
+            } catch (...) {} // The view may have closed during enumeration.
+        }
+    } catch (...) {} // Some XAML islands only expose their view on first focus.
+    winrt::uninit_apartment();
+}
+
 int WINAPI focus(void* self,void* args) {
     int result=systemFocus(self,args);
     if (leaving || FAILED(result)) return result;
@@ -246,16 +317,7 @@ int WINAPI focus(void* self,void* args) {
         X::FrameworkElement view{nullptr};
         if (FAILED(static_cast<IUnknown*>(self)->QueryInterface(winrt::guid_of<X::FrameworkElement>(),winrt::put_abi(view))) || !view)
             return result;
-        if (ownerThread==0) {
-            std::lock_guard lock(dispatcherLock);
-            if (!ownerThread && !leaving) {
-                dispatcher=view.Dispatcher();
-                ownerThread=GetCurrentThreadId();
-            }
-        }
-        if (ownerThread!=GetCurrentThreadId() || leaving) return result;
-        if (!active || !active->same(view)) active=std::make_unique<Flyout>(view);
-        active->focus();
+        prepareView(view);
     } catch (...) { Wh_Log(L"CommShare: couldn't prepare grid"); }
     return result;
 }
@@ -293,18 +355,30 @@ BOOL Wh_ModInit() {
         Wh_Log(L"Previous Quick Settings layout did not finish. Leaving the system grid alone.");
         return FALSE;
     }
-    if (auto module=GetModuleHandleW(L"ControlCenter.dll")) return bindControls(module);
     stop.attach(CreateEventW(nullptr,TRUE,FALSE,nullptr));
     if (!stop) return FALSE;
+    auto module=GetModuleHandleW(L"ControlCenter.dll");
+    return !module || bindControls(module);
+}
+
+void Wh_ModAfterInit() {
     deferred=std::thread([] {
-        while (WaitForSingleObject(stop.get(),1000)==WAIT_TIMEOUT) {
-            if (auto module=GetModuleHandleW(L"ControlCenter.dll")) {
-                if (!leaving && bindControls(module) && !leaving) Wh_ApplyHookOperations();
-                return;
+        if (!systemFocus) {
+            for (;;) {
+                if (auto module=GetModuleHandleW(L"ControlCenter.dll")) {
+                    if (leaving || !bindControls(module) || leaving) return;
+                    if (!Wh_ApplyHookOperations()) return;
+                    break;
+                }
+                if (WaitForSingleObject(stop.get(),500)!=WAIT_TIMEOUT) return;
             }
         }
+        if (leaving || ownerThread) return;
+        DWORD pid=0;
+        auto window=FindWindowW(L"ControlCenterWindow",nullptr);
+        DWORD thread=window ? GetWindowThreadProcessId(window,&pid) : 0;
+        if (thread && pid==GetCurrentProcessId()) prepareOnLaunch(thread);
     });
-    return TRUE;
 }
 
 void Wh_ModBeforeUninit() {
@@ -316,12 +390,11 @@ void Wh_ModBeforeUninit() {
         std::lock_guard lock(dispatcherLock);
         target=std::exchange(dispatcher,nullptr);
     }
+    auto clear=[] { active.reset(); launchItem=nullptr; };
     try {
         if (target && !target.HasThreadAccess()) {
-            target.RunAsync(winrt::Windows::UI::Core::CoreDispatcherPriority::High,[]{
-                active.reset();
-            }).get();
-        } else active.reset();
+            target.RunAsync(winrt::Windows::UI::Core::CoreDispatcherPriority::High,clear).get();
+        } else clear();
     } catch (...) { Wh_Log(L"Quick Settings dispatcher has closed."); }
 }
 

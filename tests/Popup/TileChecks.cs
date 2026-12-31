@@ -20,6 +20,11 @@ internal static partial class PopupChecks
             popup.ApplyTheme(PopupTheme.Dark);
         }
 
+        Require(!popup.Visible && !popup.IsSessionActive && popup.Tile.Phase == TilePhase.Pair &&
+            popup.Tile.Resolve(TileCommand.Enable) == TileCommand.Open,
+            "The startup tile must open pairing before the first popup or connection");
+        File.WriteAllBytes(Path.Combine(samples, "pair.bin"), frame.Render(popup.Tile).ToArray());
+        SeedPairing();
         var atlas = TileFrame.IconSheet();
         Require(atlas.Length == 10496 && atlas.Take(4096).Any(v => v > 100) &&
             atlas.Skip(4096).Chunk(1600).All(c => c.Any(v => v > 160)), "Missing app icon layer");
@@ -73,10 +78,8 @@ internal static partial class PopupChecks
         Require(popup.Tile.Phase == TilePhase.Off && popup.Tile.Usage is null &&
             popup.Tile.Resolve(TileCommand.Stop) == TileCommand.Poll, "Stale usage or double stop");
         File.WriteAllBytes(Path.Combine(samples, "off.bin"), frame.Render(popup.Tile with {Phone = mobile.Phone}).ToArray());
-        Require((popup.Tile with { Phase = TilePhase.Pair }).Resolve(TileCommand.Enable) == TileCommand.Open,
-            "Pairing must continue in the app");
         Require((popup.Tile with { Phase = TilePhase.Connecting }).Resolve(TileCommand.Disable) == TileCommand.Stop,
             "Cancel while connecting");
-        Console.WriteLine("OK: tile session, routing, limited Wi-Fi, masks, 5A/4G, usage, UTF-16 and stale commands");
+        Console.WriteLine("OK: unpaired startup, tile session, routing, limited Wi-Fi, masks, 5A/4G, usage, UTF-16 and stale commands");
     }
 }

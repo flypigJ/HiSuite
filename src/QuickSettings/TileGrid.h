@@ -141,7 +141,7 @@ class TileGrid {
 
 public:
     TileGrid(C::GridView const& target, C::Grid const& host, uint32_t preferred,
-             std::function<void(uint32_t)> remember, std::function<void(Command)> send)
+             std::function<void(uint32_t)> remember, std::function<void(Command)> send, C::GridViewItem prepared)
         : grid(target), source(grid.ItemsSource()), save(remember), position(preferred) {
         if (!source) throw winrt::hresult_invalid_argument();
         if (auto expression = grid.GetBindingExpression(C::ItemsControl::ItemsSourceProperty()))
@@ -150,7 +150,7 @@ public:
         if (all.empty()) throw winrt::hresult_invalid_argument();
         auto layout = Layout::measure(grid);
         slots = layout.capacity;
-        tile = std::make_unique<TileView>(host,layout.tile,send);
+        tile = std::make_unique<TileView>(host,layout.tile,std::move(send),std::move(prepared));
         all.insert(all.begin()+std::min(all.size(),size_t(position)),tile->item);
         rows = winrt::single_threaded_observable_vector<Object>(std::move(all));
         auto changed = rows.VectorChanged([this](auto&&, Lists::IVectorChangedEventArgs const& args) noexcept {

@@ -449,20 +449,27 @@ class TileView {
 public:
     C::GridViewItem item{nullptr};
 
-    TileView(C::Grid const& parent, TileMetrics const& size, std::function<void(Command)> command)
-        : metrics(size), host(parent), send(command) {
-        face = markup(faceXaml);
+    // The XAML island may be alive before its paged grid is exposed.
+    // Build the two-part control now and size it when the grid is measured.
+    static C::GridViewItem createItem() {
+        C::GridViewItem control;
+        control.Name(L"CommShareMobileData");
+        control.Content(markup(faceXaml));
+        control.HorizontalContentAlignment(X::HorizontalAlignment::Center);
+        control.VerticalContentAlignment(X::VerticalAlignment::Center);
+        control.Padding({0,0,0,0});
+        return control;
+    }
+
+    TileView(C::Grid const& parent, TileMetrics const& size, std::function<void(Command)> command,
+             C::GridViewItem prepared)
+        : metrics(size), host(parent), send(command), item(prepared ? std::move(prepared) : createItem()) {
+        face = item.Content().as<C::Grid>();
         face.Width(size.width);
         auto body = node<C::Grid>(face,L"Face");
         body.Height(size.height);
         body.CornerRadius({size.radius,size.radius,size.radius,size.radius});
         for (auto label : {L"Label",L"Caption"}) node(face,label).FontSize(size.font);
-        item = C::GridViewItem();
-        item.Name(L"CommShareMobileData");
-        item.Content(face);
-        item.HorizontalContentAlignment(X::HorizontalAlignment::Center);
-        item.VerticalContentAlignment(X::VerticalAlignment::Center);
-        item.Padding({0,0,0,0});
         half(L"SwitchArea",L"SwitchButton",[this]{ switchTile(); });
         half(L"MoreArea",L"MoreButton",[this]{ open(); });
         auto theme = item.ActualThemeChanged([this](auto&&, auto&&) noexcept {

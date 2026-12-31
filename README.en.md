@@ -68,7 +68,7 @@ Windows notifies you when CommShare automatically connects to the phone or switc
 
 ## Manage CommShare in Quick Settings (Win+A)
 
-Complete pairing and driver setup in CommShare. Press <kbd>Win</kbd> + <kbd>A</kbd> to open Quick Settings. On supported systems, the **移动数据** (Mobile data) tile starts in the third position. Drag it to move it. A blue tile means the PC is using your phone.
+On supported systems, CommShare prepares the **移动数据** (Mobile data) tile at startup, even before you connect a phone. Press <kbd>Win</kbd> + <kbd>A</kbd> to open Quick Settings. The tile starts in the third position. Drag it to move it. If it shows **待配对** (Pairing needed), click the left icon to open CommShare for pairing and driver setup. A blue tile means the PC is using your phone.
 
 - Click the icon on the left to use mobile data. Click again to switch back to available Wi-Fi and keep your phone on standby. If Wi-Fi is unavailable, sharing stops.
 - Click the arrow on the right to check data usage or switch networks. Select **停止共享** (Stop sharing) to disconnect.

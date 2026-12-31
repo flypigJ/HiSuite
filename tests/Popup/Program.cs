@@ -31,7 +31,7 @@ internal static partial class PopupChecks
                 throw new Exception("ShellLayout.IsNetworkGlyph classification failed.");
             using var ui = new WindowsFormsSynchronizationContext();
             SynchronizationContext.SetSynchronizationContext(ui);
-            var slot = ShellLayout.FindNetwork();
+            var slot = ShellLayout.FindNetwork(ShellLayout.FindWindow("Shell_TrayWnd", null));
             if (slot.IsEmpty) throw new Exception("ShellLayout.FindNetwork returned empty bounds on live taskbar.");
             var area = ShellIndicator.IconBounds(slot);
             if (!area.Contains(slot) || area.Width <= slot.Width || area.Width > slot.Width * 1.5 ||
@@ -280,9 +280,7 @@ internal static partial class PopupChecks
                 NotificationChecks.Run(root, args[0] == "--check-notices-native");
                 return;
             }
-            File.WriteAllText(ProductStorage.TargetFile, "synthetic");
-            File.WriteAllText(Path.Combine(root, "identity.dpapi"), "");
-            File.WriteAllText(Path.Combine(root, "binding.dpapi"), "");
+            if (args is not ["--check-tile", _]) SeedPairing();
             if (args is ["--check-discovery" or "--check-discovery-96", var path])
             {
                 CheckDiscovery(path, args[0] == "--check-discovery");
@@ -339,6 +337,13 @@ internal static partial class PopupChecks
             foreach (string file in Directory.EnumerateFiles(root)) File.Delete(file);
             Directory.Delete(root);
         }
+    }
+
+    private static void SeedPairing()
+    {
+        File.WriteAllText(ProductStorage.TargetFile, "synthetic");
+        File.WriteAllText(Path.Combine(ProductStorage.Pairing, "identity.dpapi"), "");
+        File.WriteAllText(Path.Combine(ProductStorage.Pairing, "binding.dpapi"), "");
     }
 
     private static void CheckDismiss(SharingWindow popup)

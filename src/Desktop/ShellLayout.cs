@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace CommShare.Desktop;
 
@@ -30,10 +31,11 @@ internal sealed class ShellLayout : IDisposable
         acquired.Clear();
     }
 
-    internal static Rectangle FindNetwork()
+    internal static Rectangle FindNetwork(nint tray)
     {
+        if (tray == 0) return Rectangle.Empty;
         using var ui = new ShellLayout();
-        return ui.NetworkGlyph();
+        return ui.NetworkGlyph(tray);
     }
 
     internal static Rectangle FindAppIcon(string tooltip, Point? click)
@@ -68,7 +70,7 @@ internal sealed class ShellLayout : IDisposable
                     overflow = bounds;
             }
         }
-        return !overflow.IsEmpty ? overflow : ui.NetworkGlyph();
+        return !overflow.IsEmpty ? overflow : ui.NetworkGlyph(tray);
     }
 
     private IEnumerable<INode> Children(INode root, bool reverse = false)
@@ -89,13 +91,23 @@ internal sealed class ShellLayout : IDisposable
 
     internal static bool Hit(Rectangle bounds, nint hwnd)
     {
-        if (hwnd == 0) return false;
+        if (hwnd == 0 || bounds.IsEmpty || !IsWindowVisible(hwnd)) return false;
         Point p = new(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2);
         nint top = GetAncestor(WindowFromPoint(p), 2);
         if (top == hwnd) return true;
+        // Win+V and Win+. place Explorer's transparent click-dismiss surface over
+        // the whole display. It intercepts clicks, but the tray still paints below it.
+        if (top == 0) return false;
+        if (GetWindowThreadProcessId(top, out int owner) != 0 &&
+            GetWindowThreadProcessId(hwnd, out int trayOwner) != 0 && owner == trayOwner)
+        {
+            var name = new StringBuilder(64);
+            if (GetClassName(top, name, name.Capacity) != 0 && name.ToString() == "Shell_LightDismissOverlay")
+                return true;
+        }
         // WindowFromPoint does not skip WS_DISABLED top-level popup overlays (e.g. Shell_SystemDim);
         // ChildWindowFromPointEx on the desktop with CWP_SKIPINVISIBLE|CWP_SKIPDISABLED|CWP_SKIPTRANSPARENT (7) does.
-        return top != 0 && !IsWindowEnabled(top) &&
+        return !IsWindowEnabled(top) &&
             ChildWindowFromPointEx(GetDesktopWindow(), p, 0x0007) == hwnd;
     }
 
@@ -111,22 +123,31 @@ internal sealed class ShellLayout : IDisposable
         return null;
     }
 
-    private Rectangle NetworkGlyph()
+    internal static bool TryTrayEntry(Rectangle bar, int size, out Point entry)
     {
-        var tray = FindWindow("Shell_TrayWnd", null);
-        if (tray == 0 || !GetWindowRect(tray, out var box)) return Rectangle.Empty;
+        entry = default;
+        if (size < 12 || Math.Min(bar.Width, bar.Height) < size || Math.Max(bar.Width, bar.Height) < 10 * size)
+            return false;
+        entry = bar.Height > bar.Width
+            ? new Point(bar.Left + bar.Width / 2, bar.Bottom - 2 * size)
+            : new Point(bar.Right - 2 * size, bar.Top + bar.Height / 2);
+        return true;
+    }
+
+    private Rectangle NetworkGlyph(nint tray)
+    {
+        if (!GetWindowRect(tray, out var box)) return Rectangle.Empty;
         int size = (int)Math.Round(GetDpiForWindow(tray) / 6.0);
         var bar = Rectangle.FromLTRB(box.Left, box.Top, box.Right, box.Bottom);
-        if (size < 12 || bar.Width < 10 * size || bar.Height < size) return Rectangle.Empty;
+        if (!TryTrayEntry(bar, size, out Point entry)) return Rectangle.Empty;
         GetWindowThreadProcessId(tray, out int pid);
         // Enter through the clock side when exposed, and fall back to walking down from
         // Shell_TrayWnd when FromPoint returns the top-level window (e.g. under XAML Islands or Shell_SystemDim).
-        Point entry = new(bar.Right - 2 * size, bar.Top + bar.Height / 2);
         INode? row = null;
-        if (Hit(new Rectangle(entry.X - 1, entry.Y - 1, 2, 2), tray))
+        if (GetAncestor(WindowFromPoint(entry), 2) == tray)
         {
             row = Keep(automation.FromPoint(entry));
-            for (int i = 0; i < 5 && row is not null && row.Property(Id) as string != "TaskbarFrameRepeater"; ++i)
+            for (int i = 0; i < 8 && row is not null && row.Property(Id) as string != "TaskbarFrameRepeater"; ++i)
                 row = Keep(walker.Parent(row));
         }
         if (row?.Property(Id) as string != "TaskbarFrameRepeater")
@@ -221,6 +242,8 @@ internal sealed class ShellLayout : IDisposable
     [DllImport("user32.dll")] private static extern nint GetDesktopWindow();
     [DllImport("user32.dll")] private static extern nint ChildWindowFromPointEx(nint hwndParent, Point pt, uint flags);
     [DllImport("user32.dll")] private static extern bool IsWindowEnabled(nint hwnd);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint hwnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(nint hwnd, StringBuilder name, int size);
     [DllImport("user32.dll")] private static extern nint GetAncestor(nint hwnd, uint flags);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(nint hwnd, out Rect result);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern nint FindWindow(string cls, string? title);

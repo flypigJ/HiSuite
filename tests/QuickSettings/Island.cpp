@@ -76,7 +76,7 @@ static void invokeButton(X::DependencyObject const& parent, const wchar_t* name)
     pump(90);
 }
 
-static void test(C::Grid const& root) {
+static void test(C::Grid const& root, C::GridViewItem const& startupItem) {
     auto grid = node<C::GridView>(root,L"TestGrid");
     auto source = winrt::single_threaded_observable_vector<Object>();
     for (auto label : {L"Wi-Fi",L"Bluetooth",L"Live captions",L"Hotspot",L"Sharing",L"Cast"})
@@ -91,21 +91,31 @@ static void test(C::Grid const& root) {
     require(!bad.valid(),"unterminated label");
     int position = 2;
     Command last = Command::Poll;
-    auto install = [&]{
+    auto install = [&](Snapshot const& initial, C::GridViewItem const& prepared){
         auto tiles = std::make_unique<TileGrid>(grid,root,position,[&](uint32_t next){ position=next; },
-            [&](Command command){ last=command; });
+            [&](Command command){ last=command; },prepared);
         tiles->attach();
         require(tiles->view().needsArt(),"a new grid needs its own app artwork");
         tiles->view().setArt(art);
-        tiles->view().update(phone);
+        tiles->view().update(initial);
         require(!tiles->view().needsArt(),"artwork requested twice");
         pump(150);
         return tiles;
     };
-    auto tiles = install();
+    auto pair = get<Snapshot>("pair.bin");
+    require(pair.valid() && pair.phase==Phase::Pair && grid.IsLoaded(),"unpaired startup");
+    auto tiles = install(pair,startupItem);
     auto& view = tiles->view();
     auto rows = grid.ItemsSource().as<Items>();
     require(tiles->count()==7 && rows.GetAt(2)==view.item && grid.ContainerFromIndex(2)==view.item,"container");
+    require(view.item==startupItem && named(view.item,L"Caption").as<C::TextBlock>().Text()==L"待配对","startup item");
+    invokeButton(view.item,L"SwitchButton");
+    require(last==Command::Enable,"unpaired tile must request pairing");
+    view.update(get<Snapshot>("off.bin"));
+    tiles->refresh(true);
+    require(rows.Size()==7 && rows.GetAt(2)==view.item &&
+        named(view.item,L"Caption").as<C::TextBlock>().Text()==L"未连接","duplicate or missing idle tile");
+    view.update(phone);
     require(pageCount(7,6,1)==2 && pageCount(6,6,1)==1 && pageCount(7,0,1)==1,"pagination");
     capture(root,"grid.bmp");
     invokeButton(view.item,L"SwitchButton");
@@ -167,7 +177,7 @@ static void test(C::Grid const& root) {
     require(rows.Size()==6 && rows.GetAt(4)==view.item,"external resync");
     tiles.reset();
     require(grid.ItemsSource()==source,"restore original");
-    tiles=install();
+    tiles=install(phone,nullptr);
     require(grid.ItemsSource().as<Items>().GetAt(4)==tiles->view().item,"remember position");
     invokeButton(tiles->view().item,L"MoreButton");
     for (auto name : {L"PhoneIcon",L"AutoIcon",L"WifiIcon",L"MobileIcon"})
@@ -194,6 +204,9 @@ int wmain(int argc, wchar_t** argv) {
         int width=MulDiv(360,GetDpiForWindow(window),96), height=MulDiv(386,GetDpiForWindow(window),96);
         SetWindowPos(window,nullptr,0,0,width,height,SWP_NOMOVE|SWP_NOACTIVATE|SWP_NOZORDER);
         SetWindowPos(child,nullptr,0,0,width,height,SWP_SHOWWINDOW|SWP_NOACTIVATE|SWP_NOZORDER);
+        auto startupItem=TileView::createItem();
+        require(!startupItem.Parent() && startupItem.Name()==L"CommShareMobileData" &&
+            startupItem.Content().as<C::Grid>().FindName(L"SwitchButton"),"tile before first layout");
         auto root=markup(LR"xml(
 <Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#252525" RequestedTheme="Dark">
@@ -208,7 +221,7 @@ int wmain(int argc, wchar_t** argv) {
     </GridView>
 </Grid>)xml");
         island.Content(root);
-        test(root);
+        test(root,startupItem);
         island.Content(nullptr);
         island.Close();
         DestroyWindow(window);

@@ -50,10 +50,13 @@ internal static class SignalArtwork
     private static void DrawSignal(Graphics g, Rectangle area, Color color, int? bars, string? radio, bool mobile,
         Traffic activity, bool taskbar)
     {
-        int height = taskbar ? area.Height :
-            Math.Min(area.Height, (int)Math.Round(area.Width * 50 / 88d));
+        // The taskbar mask covers a 16-DIP square, but adjacent shell glyphs
+        // have about 12 DIPs of ink. Center the original 176:100 artwork in it.
+        int height = Math.Min(taskbar ? (int)Math.Round(area.Height * .75) : area.Height,
+            (int)Math.Round(area.Width * 100 / 176d));
         if (height <= 0) return;
-        var target = new Rectangle(area.X, area.Y + (area.Height - height) / 2, area.Width, height);
+        int drawWidth = taskbar ? Math.Min(area.Width, (int)Math.Round(height * 176 / 100d)) : area.Width;
+        var target = new Rectangle(area.X + (area.Width - drawWidth) / 2, area.Y + (area.Height - height) / 2, drawWidth, height);
         void Layer(int row) => PopupControls.DrawTinted(g, layers ??= LoadGlyph("signal-layers.png"),
             target, color, new Rectangle(10, row * 128 + 14, 176, 100));
         if (bars.HasValue) Layer(Math.Clamp(bars.Value, 0, 5));

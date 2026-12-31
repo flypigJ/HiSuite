@@ -19,7 +19,7 @@ internal sealed class ShellIndicator : IDisposable
     private long fastUntil, nextSample;
     private Point lastCursor;
     private readonly Func<nint> findTray;
-    private readonly Func<Rectangle> findNetwork;
+    private readonly Func<nint, Rectangle> findNetwork;
     private nint handle;
     private nint parentTray;
     private bool locating;
@@ -35,7 +35,7 @@ internal sealed class ShellIndicator : IDisposable
 
     internal ShellIndicator() : this(() => ShellLayout.FindWindow("Shell_TrayWnd", null), ShellLayout.FindNetwork) { }
 
-    internal ShellIndicator(Func<nint> findTray, Func<Rectangle> findNetwork)
+    internal ShellIndicator(Func<nint> findTray, Func<nint, Rectangle> findNetwork)
     {
         this.findTray = findTray;
         this.findNetwork = findNetwork;
@@ -91,10 +91,10 @@ internal sealed class ShellIndicator : IDisposable
         locating = true;
         try
         {
-            var area = await Task.Run(findNetwork);
-            if (disposed || !frame.ShowOnTaskbar) return;
             nint tray = findTray();
-            if (tray == 0)
+            var area = tray == 0 ? Rectangle.Empty : await Task.Run(() => findNetwork(tray));
+            if (disposed || !frame.ShowOnTaskbar) return;
+            if (tray == 0 || findTray() != tray)
             {
                 transientEmptyCount = 0;
                 HideWindow();
