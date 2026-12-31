@@ -123,15 +123,12 @@ internal sealed class SharingWindow : Form
         Controls.Add(resize);
         page.Padding = new Padding(LogicalToDeviceUnits(12));
         Add(page, title, bottom: 4);
-        title.Click += (_, _) => devices.Collapse();
         state.AutoSize = false;
         radioBadge.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         identity.Controls.AddRange([phoneIcon, phone, state, radioBadge, renew]);
         identity.SizeChanged += (_, _) => ArrangePhone();
         Add(connection, identity, bottom: 6);
         Add(connection, devices, bottom: 6);
-        // Inset the opaque rows past the card corners. The first row includes a secondary line.
-        routes.Padding = new Padding(LogicalToDeviceUnits(6), LogicalToDeviceUnits(4), LogicalToDeviceUnits(6), LogicalToDeviceUnits(4));
         Add(routes, new RouteOption("auto", "自动切换", SelectOption));
         Add(routes, new RouteOption("wifi", "Wi-Fi", SelectOption));
         Add(routes, new RouteOption("phone", "移动数据", SelectOption));
@@ -182,20 +179,6 @@ internal sealed class SharingWindow : Form
         devices.SelectionChanged += () =>
         {
             if (devices.Visible) share.Enabled = devices.SelectedItem is NearbyDevice;
-        };
-        devices.ExpansionChanged += () =>
-        {
-            fitPending = true;
-            FitContent();
-        };
-        resize.MouseClick += (_, args) =>
-        {
-            if (!devices.Visible || args.Button != MouseButtons.Left) return;
-            // During a height animation the snapshot covers the real buttons.
-            // Map a second click to the stationary row at the tray edge.
-            var row = devices.ToggleBounds;
-            row.Offset(targetBounds.X - Left, targetBounds.Y - Top);
-            if (row.Contains(resize.PointToScreen(args.Location))) devices.Toggle();
         };
         VisibleChanged += (_, _) =>
         {
@@ -467,7 +450,6 @@ internal sealed class SharingWindow : Form
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         if (keyData != Keys.Escape) return base.ProcessCmdKey(ref msg, keyData);
-        if (devices.DroppedDown) { devices.Collapse(); return true; }
         if (confirmingChange) { confirmingChange = false; Run(RefreshState); return true; }
         Hide();
         return true;
@@ -495,7 +477,6 @@ internal sealed class SharingWindow : Form
         workArea = area;
         iconBounds = icon ?? new Rectangle(area.Left + area.Width / 2, area.Bottom, 1, 1);
         alignTop = iconBounds.Top + iconBounds.Height / 2 < area.Top + area.Height / 2;
-        devices.OpenAbove = !alignTop;
         fitPending = true;
         if (Visible) FitContent();
         else Bounds = Placement(Size);
@@ -555,10 +536,8 @@ internal sealed class SharingWindow : Form
         bool heightChange = targetBounds.Width == width && targetBounds.Height != next.Height;
         bool canAnimate = !overflow && UiMotion.Enabled;
         targetBounds = next;
-        int pinned = devices.Visible && !alignTop && devices.CanExpand
-            ? devices.RowHeight + devices.Margin.Bottom : LogicalToDeviceUnits(5);
         if (heightChange && canAnimate && page.Size == next.Size && Opacity == 1 &&
-            resize.Begin(page, actions.Height + page.Padding.Bottom + pinned))
+            resize.Begin(page, actions.Height + page.Padding.Bottom + LogicalToDeviceUnits(5)))
         {
             entrance.Restart();
             motionTimer.Start();

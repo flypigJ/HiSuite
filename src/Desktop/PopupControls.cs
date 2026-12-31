@@ -187,7 +187,7 @@ internal sealed class SurfaceCard : TableLayoutPanel
     internal PopupTheme Theme
     {
         get => theme;
-        set { theme = value; BackColor = value.Card; Invalidate(); }
+        set { theme = value; BackColor = value.Canvas; Invalidate(true); }
     }
 
     internal SurfaceCard()
@@ -201,20 +201,15 @@ internal sealed class SurfaceCard : TableLayoutPanel
         GrowStyle = TableLayoutPanelGrowStyle.AddRows;
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    // Every row paints its slice of a single outline, including on hover.
+    internal void PaintRow(Graphics g, int top, Color fill)
     {
-        base.OnPaint(e);
-        if (Parent is null || Width <= 2 || Height <= 2) return;
+        g.Clear(theme.Canvas);
+        if (Width <= 2 || Height <= 2) return;
         int d = Math.Min(LogicalToDeviceUnits(22), Math.Min(Width, Height) - 1);
-        var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using (var corners = new GraphicsPath(FillMode.Alternate))
-        {
-            corners.AddRectangle(Rectangle.Inflate(ClientRectangle, 1, 1));
-            corners.AddRoundedRectangle(bounds, new Size(d, d));
-            using var exterior = new SolidBrush(Parent.BackColor);
-            e.Graphics.FillPath(exterior, corners);
-        }
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var brush = new SolidBrush(fill);
+        g.FillRoundedRectangle(brush, new Rectangle(0, -top, Width - 1, Height - 1), new Size(d, d));
     }
 }
 
@@ -374,7 +369,7 @@ internal sealed class RouteOption : RadioButton
         DoubleBuffered = true;
         Cursor = Cursors.Hand;
         // 9 pt = 12 effective pixels, matching the Win+A tile captions.
-        Height = LogicalToDeviceUnits(route switch { "auto" => 44, "wifi" => 36, _ => 32 });
+        Height = LogicalToDeviceUnits(route == "auto" ? 48 : 36);
         Font = new Font(PopupTheme.Typeface, 9f);
         selection = new(this);
         CheckedChanged += (_, _) => { if (Checked) selection.Start(); else selection.Finish(); };
@@ -397,27 +392,24 @@ internal sealed class RouteOption : RadioButton
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        var theme = ((SurfaceCard)Parent!).Theme;
+        var card = (SurfaceCard)Parent!;
+        var theme = card.Theme;
         var g = e.Graphics;
-        g.Clear(theme.Card);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var fill = Enabled && (hovering || pressed)
+            ? UiMotion.Lerp(theme.Card, theme.Text, (pressed ? 24 : 12) / 255f) : theme.Card;
+        card.PaintRow(g, Top, fill);
         int D(int v) => LogicalToDeviceUnits(v);
-        if (Enabled && (hovering || pressed))
-        {
-            using var overlay = new SolidBrush(Color.FromArgb(pressed ? 24 : 12, theme.Text));
-            g.FillRoundedRectangle(overlay, Rectangle.Inflate(ClientRectangle, 0, -D(3)), new Size(D(20), D(20)));
-        }
         if (Focused && ShowFocusCues)
         {
             using var focus = new Pen(theme.Accent, D(1));
             g.DrawRoundedRectangle(focus, Rectangle.Inflate(ClientRectangle, -D(2), -D(2)), new Size(D(16), D(16)));
         }
-        int left = D(32);
+        int left = D(38);
         float reveal = UiMotion.EaseOutCubic(selection.Progress);
         Color color = !Enabled ? theme.Muted : Checked ? UiMotion.Lerp(theme.Text, theme.Accent, reveal) : theme.Text;
         const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
-        int middle = Height / 2 + D(Route switch { "auto" => -2, "phone" => 2, _ => 0 });
-        var caption = new Rectangle(left, 0, Width - left - D(34), Height);
+        int middle = Height / 2;
+        var caption = new Rectangle(left, 0, Width - left - D(40), Height);
         if (Route == "auto")
         {
             caption.Height = D(18);
@@ -429,14 +421,14 @@ internal sealed class RouteOption : RadioButton
         if (Route != "phone")
         {
             using var line = new Pen(theme.Border);
-            g.DrawLine(line, left, Height - 1, Width - D(8), Height - 1);
+            g.DrawLine(line, left, Height - 1, Width - D(14), Height - 1);
         }
-        g.TranslateTransform(D(13), middle);
+        g.TranslateTransform(D(19), middle);
         g.ScaleTransform(DeviceDpi / 96f * .8f, DeviceDpi / 96f * .8f);
         DrawGlyph(g, Route, color);
         if (!Checked) return;
         g.ResetTransform();
-        g.TranslateTransform(Width - D(13), middle);
+        g.TranslateTransform(Width - D(19), middle);
         g.ScaleTransform(DeviceDpi / 96f * .8f, DeviceDpi / 96f * .8f);
         DrawGlyph(g, "check", color, reveal);
     }

@@ -132,14 +132,9 @@ internal sealed class PhoneDiscovery : IPhoneDiscovery
                 .ThenBy(device => device.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(device => device.Address, StringComparer.Ordinal)
                 .ToArray();
-            var duplicates = devices.GroupBy(device => device.Name, StringComparer.CurrentCultureIgnoreCase)
-                .Where(group => group.Count() > 1).Select(group => group.Key)
-                .ToHashSet(StringComparer.CurrentCultureIgnoreCase);
             bool searching = watchers.Any(watcher => watcher.Status is DeviceWatcherStatus.Started
                 or DeviceWatcherStatus.EnumerationCompleted);
-            return (devices.Select(device => duplicates.Contains(device.Name)
-                    ? device with { Name = $"{device.Name}（{device.Address[^5..]}）" } : device).ToArray(),
-                searching, failed && !searching);
+            return (devices, searching, failed && !searching);
         }
     }
 

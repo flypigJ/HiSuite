@@ -76,29 +76,30 @@ internal static partial class PopupChecks
             if (!capture) return;
             string file = Path.Combine(path, name + ".png");
             CaptureWindow(popup, file);
-            if (name is "single" or "devices" or "dropdown")
+            if (name is not ("single" or "devices" or "selected")) return;
+            using var image = new Bitmap(file);
+            foreach (var choice in picker.Controls.OfType<CheckBox>().Where(c => c.Visible))
             {
-                // A centered button can still paint its handset on the left.
-                // Exclude the optional chevron and check each visible band.
-                using var image = new Bitmap(file);
-                var row = popup.RectangleToClient(picker.ToggleBounds);
-                row.Inflate(-popup.LogicalToDeviceUnits(26), 0);
-                int split = row.Top + popup.LogicalToDeviceUnits(34);
-                CheckInk(row.Top, split);
-                CheckInk(split, row.Bottom);
+                var cell = popup.RectangleToClient(choice.RectangleToScreen(choice.ClientRectangle));
+                int Scale(int v) => popup.LogicalToDeviceUnits(v);
+                // Inspect the phone above the check badge, and the caption independently.
+                CheckInk(cell.Top + Scale(6), cell.Top + Scale(21));
+                CheckInk(cell.Top + Scale(34), cell.Bottom - Scale(4));
                 void CheckInk(int top, int bottom)
                 {
-                    int left = row.Right, right = row.Left;
+                    int left = cell.Right, right = cell.Left;
                     for (int y = top; y < bottom; y++)
-                    for (int x = row.Left; x < row.Right; x++)
+                    for (int x = cell.Left + Scale(3); x < cell.Right - Scale(3); x++)
                     {
                         if (image.GetPixel(x, y).GetBrightness() < .5f) continue;
                         left = Math.Min(left, x);
                         right = Math.Max(right, x);
                     }
-                    if (left >= right || Math.Abs(left + right + 1 - image.Width) > popup.LogicalToDeviceUnits(3))
-                        throw new Exception($"Off-center phone artwork in {name}, rows {top}–{bottom}: {left}–{right}.");
+                    if (left >= right || Math.Abs(left + right + 1 - cell.Left - cell.Right) > Scale(3))
+                        throw new Exception($"Off-center phone artwork in {name}: {cell}, {left}–{right}.");
                 }
+                if (image.GetPixel(cell.Left + Scale(9), cell.Top + Scale(18)).ToArgb() != PopupTheme.Dark.Canvas.ToArgb())
+                    throw new Exception("The device picker painted a card behind a phone.");
             }
         }
         var trace = new List<string> { "stage,elapsed,height,bottom" };
@@ -170,90 +171,84 @@ internal static partial class PopupChecks
             if (!picker.Visible || !pair.Visible || pair.Enabled != enabled ||
                 (popup.Bounds, picker.Bounds, pair.Bounds, retry.Bounds) != stable ||
                 viewport.VerticalScroll.Visible || viewport.HorizontalScroll.Visible)
-                throw new Exception($"Picker/buttons jumped or incorrect enabled state during {stage}.");
+                throw new Exception($"Unexpected picker during {stage}. Visible={popup.Visible}/{picker.Visible}," +
+                    $" enabled={pair.Enabled} expected={enabled}, selection={picker.SelectedItem?.Name}," +
+                    $" scroll={viewport.HorizontalScroll.Visible}/{viewport.VerticalScroll.Visible}," +
+                    $" geometry={(popup.Bounds, picker.Bounds, pair.Bounds, retry.Bounds)} expected={stable}.");
             Save(stage);
         }
         Check(false, "empty");
         var one = new NearbyDevice("华为 Pura 80 Pro", "00:00:00:00:00:01") { AccountCandidate = true };
         search.Found = [one];
         Check(true, "single");
-        picker.Controls.OfType<Button>().Single().PerformClick();
-        Pump(260);
-        if (picker.DroppedDown || picker.SelectedItem != one || popup.Bounds != stable.Item1)
-            throw new Exception("A single phone must not open a duplicate picker.");
+        CheckBox[] Phones() => picker.Controls.OfType<CheckBox>().Where(c => c.Visible).OrderBy(c => c.Left).ToArray();
+        var single = Phones().Single();
+        if (single.Enabled || single.Width != picker.Width || picker.SelectedItem != one)
+            throw new Exception("A single phone must remain centered and need no selection.");
         search.Found = [one, two];
         Check(true, "devices");
-        if (picker.SelectedItem != one) throw new Exception("Missing account default.");
-        var toggle = picker.Controls.OfType<Button>().Single();
-        Rectangle Position(Control c) => c.RectangleToScreen(c.ClientRectangle);
-        var fixedRow = Position(toggle);
-        var fixedButtons = (Position(pair), Position(retry));
-        if (Math.Abs(fixedRow.Left + fixedRow.Right - 2 * center) > 1 ||
-            Math.Abs(Position(pair).Left + Position(retry).Right - 2 * center) > 1 ||
-            Math.Abs(pair.Width - retry.Width) > 1 || Position(pair).Top != Position(retry).Top)
-            throw new Exception("Phone and paired actions must share the popup centerline.");
-        void ToggleAndCheck(bool expanded)
+        var phones = Phones();
+        if (phones.Length != 2 || phones[0].Right != phones[1].Left || phones[0].Top != phones[1].Top ||
+            Math.Abs(phones[0].Width - phones[1].Width) > 1 || phones[0].Left != 0 || phones[1].Right != picker.Width ||
+            !phones[0].Checked || phones[1].Checked || picker.SelectedItem != one ||
+            picker.Controls.OfType<Button>().Any(c => c.Visible))
+            throw new Exception("Two phones should share one row with the same-account phone selected.");
+        if (capture)
         {
-            toggle.PerformClick();
-            Pump(285);
-            if (picker.DroppedDown != expanded || Position(toggle) != fixedRow ||
-                fixedButtons != (Position(pair), Position(retry)) || picker.Controls.Count != (expanded ? 2 : 1) ||
-                viewport.HorizontalScroll.Visible || viewport.VerticalScroll.Visible)
-                throw new Exception($"Picker is not anchored or failed to toggle: {expanded}, {Position(toggle)}, {fixedRow}.");
-        }
-        ToggleAndCheck(true);
-        Save("dropdown");
-        ToggleAndCheck(false);
-        // Exercise hit testing through the resize snapshot, not just Button.PerformClick.
-        // Dispatch only to our own form, without moving the hardware cursor.
-        void ClickAtRow()
-        {
-            var point = new Point(fixedRow.Right - popup.LogicalToDeviceUnits(16), fixedRow.Top + fixedRow.Height / 2);
+            // Hit the second device directly without moving the user's mouse.
+            var point = phones[1].PointToScreen(new Point(phones[1].Width / 2, phones[1].Height / 2));
             var target = Control.FromHandle(WindowFromPoint(point));
-            if (target?.FindForm() != popup) throw new Exception("The test row is obscured.");
+            if (target != phones[1]) throw new Exception("The second phone is obscured.");
             var offset = target.PointToClient(point);
             nint coords = (offset.Y << 16) | offset.X;
             SendPopupMessage(target.Handle, 0x201, 1, coords);
             SendPopupMessage(target.Handle, 0x202, 0, coords);
         }
-        if (capture)
-        {
-            ClickAtRow();
-            if (!picker.DroppedDown) throw new Exception("The first pointer click did not expand the row.");
-            Pump(65);
-            ClickAtRow();
-            Pump(300);
-            if (picker.DroppedDown || Position(toggle) != fixedRow || popup.Bounds != stable.Item1)
-                throw new Exception("A second click during the animation failed to restore the original phone.");
-        }
-        toggle.PerformClick();
-        Pump(260);
-        var escape = Message.Create(toggle.Handle, 0x100, (nint)Keys.Escape, 0);
-        toggle.PreProcessMessage(ref escape);
-        Pump(280);
-        if (!popup.Visible || picker.DroppedDown || popup.Bounds != stable.Item1)
-            throw new Exception("Escape should collapse the phone list before hiding the panel.");
-        ToggleAndCheck(true);
-        picker.Controls.OfType<Button>().Single(c => c.Text == two.Name).PerformClick();
-        Pump(280);
+        else phones[1].AccessibilityObject.DoDefaultAction();
         search.Found = [one with { Name = "华为 Pura 80" }, two];
         Check(true, "selected");
-        if (picker.DroppedDown || picker.SelectedItem != two)
+        if (picker.SelectedItem != two || !phones[1].Checked || phones[0].Checked)
             throw new Exception("Discovery replaced the explicit selection.");
-        search.Found = [one, two, .. Enumerable.Range(3, 4).Select(i =>
+        search.Found = [one, two, .. Enumerable.Range(3, 3).Select(i =>
             new NearbyDevice($"华为 Mate {i}0", $"00:00:00:00:00:0{i}"))];
-        Pump(570);
-        toggle.PerformClick();
-        Pump(280);
-        FindButton(picker, "更多手机").PerformClick();
-        Pump(280);
+        Check(true, "paged");
+        FindButton(picker, "下一页").PerformClick();
+        Check(false, "page-two");
+        if (picker.SelectedItem != null || Phones().Any(p => p.Checked))
+            throw new Exception("A phone off the current page must not be paired.");
+        FindButton(picker, "下一页").PerformClick();
         var last = search.Found[^1];
-        FindButton(picker, last.Name).PerformClick();
-        Pump(280);
-        if (picker.DroppedDown || picker.SelectedItem != last || popup.Bounds != stable.Item1)
-            throw new Exception("A phone on the second page was not reachable.");
+        Phones().Single().AccessibilityObject.DoDefaultAction();
+        Check(true, "last");
+        if (picker.SelectedItem != last || FindButton(picker, "下一页").Enabled)
+            throw new Exception("Last phone was not reachable.");
+        var key = Message.Create(Phones()[0].Handle, 0x100, (nint)Keys.Left, 0);
+        Phones()[0].Focus();
+        Phones()[0].PreProcessMessage(ref key);
+        if (picker.SelectedItem != search.Found[3] || !Phones()[1].Checked)
+            throw new Exception("Keyboard selection failed across a page boundary.");
+        FindButton(picker, "上一页").PerformClick();
+        Check(false, "previous");
+        Phones()[1].AccessibilityObject.DoDefaultAction();
+        search.Found = [search.Found[2], search.Found[3], two with { Name = "自定义的新名字" }, one];
+        Check(true, "reordered");
+        if (picker.SelectedItem?.Address != two.Address || !Phones()[0].Checked || Phones()[0].Text != "自定义的新名字")
+            throw new Exception("The selected phone was lost after a move and rename.");
+        popup.ApplyTheme(PopupTheme.Light);
+        search.Found = [one, two];
+        Check(true, "two-light");
+        popup.ApplyTheme(PopupTheme.Dark);
         retry.PerformClick();
         Check(false, "rescan");
+        const string sameName = "HUAWEI Mate 80 Pro Max";
+        search.Found = [one with { Name = sameName, AccountCandidate = false }, two with { Name = sameName }];
+        Check(false, "same-name");
+        if (Phones()[0].AccessibleName?.Contains("00:01") != true || Phones()[1].AccessibleName?.Contains("00:02") != true)
+            throw new Exception("Identically named phones must be distinguishable.");
+        Phones()[1].AccessibilityObject.DoDefaultAction();
+        if (picker.SelectedItem is not { Name: sameName } || picker.SelectedItem.Address != two.Address)
+            throw new Exception("Disambiguation must not change the saved name or pairing target.");
+        search.Found = [];
         search.Searching = false;
         search.Failed = true;
         Check(false, "disabled");

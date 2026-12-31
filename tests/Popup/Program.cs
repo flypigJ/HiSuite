@@ -209,6 +209,7 @@ internal static partial class PopupChecks
                     Pump(250);
                 }
                 CheckRoute("auto", "电脑使用移动数据");
+                CheckRouteHover(popup, outDir);
                 Choose("wifi");
                 CheckRoute("wifi", "电脑使用 Wi-Fi");
                 CaptureWindow(popup, Path.Combine(outDir, "popup-active-wifi-dark.png"));
@@ -552,6 +553,41 @@ internal static partial class PopupChecks
                 (Ink(x + 5, 20, 5, 12) > 2 * Ink(5, 20, 5, 12)) != ((i & 2) != 0))
                 throw new Exception("The two traffic arrows must brighten independently.");
         }
+    }
+
+    private static void CheckRouteHover(SharingWindow popup, string outDir)
+    {
+        var card = Descendants(popup).OfType<SurfaceCard>().Single();
+        var rows = card.Controls.OfType<RouteOption>().OrderBy(row => row.Top).ToArray();
+        int y = 0;
+        foreach (var row in rows)
+        {
+            if (row.Left != 0 || row.Right != card.Width || row.Top != y)
+                throw new Exception("The route hit area does not reach the card edges.");
+            y = row.Bottom;
+            // Deliver an enter/leave to our own control without moving the desktop cursor.
+            void Hover(string method) => typeof(RouteOption).GetMethod(method,
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(row, [EventArgs.Empty]);
+            Hover("OnMouseEnter");
+            try
+            {
+                row.Refresh();
+                DwmFlush();
+                var path = Path.Combine(outDir, $"hover-{row.Route}.png");
+                CaptureWindow(popup, path);
+                using var pixels = new Bitmap(path);
+                var box = popup.RectangleToClient(row.RectangleToScreen(row.ClientRectangle));
+                int mid = box.Top + box.Height / 2;
+                int fill = pixels.GetPixel(box.Left + 3, mid).ToArgb();
+                if (fill == card.Theme.Card.ToArgb() || fill == card.Theme.Canvas.ToArgb() ||
+                    pixels.GetPixel(box.Right - 4, mid).ToArgb() != fill ||
+                    pixels.GetPixel(box.Left + box.Width / 2, box.Top + 3).ToArgb() != fill ||
+                    pixels.GetPixel(box.Left + box.Width / 2, box.Bottom - 4).ToArgb() != fill)
+                    throw new Exception($"Inset hover background for {row.Route}.");
+            }
+            finally { Hover("OnMouseLeave"); }
+        }
+        if (y != card.Height) throw new Exception("Bottom route does not reach the end of the card.");
     }
 
     private static void CaptureWindow(Control popup, string path)
