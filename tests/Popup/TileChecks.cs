@@ -49,6 +49,11 @@ internal static partial class PopupChecks
             Slot(344) == LinkUsage.Format(453551882), "Incorrect session counters");
         var down = mobile with { Signal = mobile.Signal with { Activity = Traffic.Download } };
         var download = frame.Render(down).ToArray();
+        var zero = frame.Render(down with { Signal = down.Signal with { Bars = 0 } }).ToArray();
+        var unknown = frame.Render(down with { Signal = down.Signal with { Bars = null } }).ToArray();
+        Require(zero[4] == 0 && unknown[4] == byte.MaxValue &&
+            !zero.AsSpan(TileFrame.Mask).SequenceEqual(unknown.AsSpan(TileFrame.Mask)),
+            "A missing signal reading must not look like a reported zero.");
         Require(download[5] == 2 && !download.AsSpan(TileFrame.Mask).SequenceEqual(upload.AsSpan(TileFrame.Mask)),
             "Direction masks did not change");
         File.WriteAllBytes(Path.Combine(samples, "download.bin"), download);

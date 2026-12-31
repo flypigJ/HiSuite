@@ -288,6 +288,14 @@ catch (InvalidDataException) { }
 using (var probeSignal = new PhoneSignal(0))
 {
     var t0 = DateTimeOffset.UtcNow;
+    if (!probeSignal.RecordCellular(4, t0.AddSeconds(-15)) ||
+        probeSignal.RecordCellular(null, t0) || probeSignal.Snapshot().Bars != 4 ||
+        !probeSignal.RecordCellular(0, t0) || probeSignal.Snapshot(-49).Bars != 0)
+        throw new Exception("A missing poll must not erase a fresh reading or mask a reported zero.");
+    probeSignal.RecordCellular(3, t0.AddSeconds(-30));
+    probeSignal.RecordCellular(null, t0);
+    if (probeSignal.Snapshot().Bars != null || probeSignal.Snapshot(-62).Bars != 4)
+        throw new Exception("An invalid poll extended a stale reading or suppressed Wi-Fi Direct.");
     if (!probeSignal.RecordCellular(5, t0) ||
         probeSignal.RecordCellular(5, t0.AddSeconds(15)) ||
         !probeSignal.RecordCellular(5, t0.AddSeconds(41)))

@@ -56,6 +56,8 @@ The line below the phone name shows the active network. The check mark shows you
 
 Keep Wi-Fi on for both devices while using mobile data.
 
+The signal bars show the weaker of the phone’s cellular signal and the Wi-Fi Direct link. If only one reading is available, CommShare uses it. On mobile data, a dash means neither reading is available. Five dim bars mean the phone reported zero signal.
+
 To disconnect, right-click the tray icon, select **打开通信共享** (Open CommShare), then click **停止共享** (Stop sharing).
 
 ## Connect automatically after restarting your PC

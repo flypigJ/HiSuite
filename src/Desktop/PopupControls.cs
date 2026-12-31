@@ -60,6 +60,14 @@ internal static class SignalArtwork
         void Layer(int row) => PopupControls.DrawTinted(g, layers ??= LoadGlyph("signal-layers.png"),
             target, color, new Rectangle(10, row * 128 + 14, 176, 100));
         if (bars.HasValue) Layer(Math.Clamp(bars.Value, 0, 5));
+        else if (mobile)
+        {
+            // No reading from either source. An empty five-bar glyph is reserved for zero.
+            using var pen = new Pen(color, Math.Max(1f, target.Height * .10f))
+                { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            float mid = target.Top + target.Height * .5f;
+            g.DrawLine(pen, target.Left + target.Width * .57f, mid, target.Left + target.Width * .9f, mid);
+        }
         int row = RadioLabel(radio, mobile) switch { "2G" => 0, "3G" => 1, "4G" => 2, "5A" => 3, _ => -1 };
         if (row >= 0)
         {
@@ -240,7 +248,7 @@ internal sealed class RadioBadge : Control
             activity = traffic;
             string? label = SignalArtwork.RadioLabel(radio, mobile);
             if (mobile && radio.Length == 0) label += "（默认）";
-            AccessibleName = $"共享链路信号 {label} " + (bars.HasValue ? $"{bars} 格" : "") +
+            AccessibleName = $"共享链路信号 {label} " + (bars.HasValue ? $"{bars} 格" : "强度未知") +
                 (traffic.HasFlag(Traffic.Upload) ? " 上行" : "") + (traffic.HasFlag(Traffic.Download) ? " 下行" : "");
             Invalidate();
         }

@@ -113,7 +113,7 @@ internal sealed class TileFrame
             // Firmware reserves the left 1/3 for the radio label and arrows.
             // Center bare standby bars when neither layer is present.
             if (!signal.ShowOnTaskbar && string.IsNullOrEmpty(signal.Radio)) rect.X -= 9;
-            SignalArtwork.Draw(g, rect, Color.White, signal.Bars ?? 0, signal.Radio, signal.ShowOnTaskbar, signal.Activity);
+            SignalArtwork.Draw(g, rect, Color.White, signal.Bars, signal.Radio, signal.ShowOnTaskbar, signal.Activity);
         });
 
     private static void DrawAlpha(byte[] dest, int offset, int width, int height, Action<Graphics, Rectangle> paint)

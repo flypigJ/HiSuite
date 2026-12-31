@@ -48,6 +48,9 @@ internal sealed class PhoneSignal : IDisposable
 
     internal bool RecordCellular(int? value, DateTimeOffset now)
     {
+        // A missing indicator is not a reported zero. Do not erase the last
+        // sample or extend its 25-second lifetime on an incomplete response.
+        if (value is not (>= 0 and <= 5)) return false;
         lock (gate)
         {
             int? previous = now - cellAt < TimeSpan.FromSeconds(25) ? level : null;
@@ -99,17 +102,18 @@ internal sealed class PhoneSignal : IDisposable
                             int index = SignalIndex(schema);
                             if (index < 0) throw new InvalidDataException();
                             string initial = await QueryAsync(input, output, "AT+CIND?", connect.Token);
-                            await QueryAsync(input, output, "AT+CMER=3,0,0,1", connect.Token);
-                            // HFP 1.7/1.8 §4.2.1: when AG advertises Three-Way Calling (bit 0),
-                            // SLC initialization is incomplete until HF queries AT+CHLD=?.
-                            if (SupportsThreeWayCalling(brsf))
-                                await QueryAsync(input, output, "AT+CHLD=?", connect.Token, "+CHLD:");
+                            // Publish the actual reading even if later setup commands time out.
                             if (SignalValue(initial, index) is int firstValue)
                             {
                                 established = true;
                                 if (RecordCellular(firstValue, DateTimeOffset.UtcNow))
                                     onChanged?.Invoke();
                             }
+                            await QueryAsync(input, output, "AT+CMER=3,0,0,1", connect.Token);
+                            // HFP 1.7/1.8 §4.2.1: when AG advertises Three-Way Calling (bit 0),
+                            // SLC initialization is incomplete until HF queries AT+CHLD=?.
+                            if (SupportsThreeWayCalling(brsf))
+                                await QueryAsync(input, output, "AT+CHLD=?", connect.Token, "+CHLD:");
                             var technology = new RadioQuery(unavailable);
                             while (true)
                             {
