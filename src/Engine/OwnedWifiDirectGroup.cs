@@ -11,6 +11,8 @@ internal sealed class OwnedWifiDirectGroup : IAsyncDisposable
     private readonly WiFiDirectConnectionListener listener = new();
     private readonly TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private HashSet<string> activeBeforeStart = new(StringComparer.OrdinalIgnoreCase);
+    private string? groupInterfaceId;
     private bool stopRequested;
     private string? allowedMac;
     private WiFiDirectDevice? connectedPeer,legacyEndpoint;
@@ -38,8 +40,7 @@ internal sealed class OwnedWifiDirectGroup : IAsyncDisposable
     internal sealed class BusyException() : InvalidOperationException("Wi-Fi Direct is already in use.");
 
     private static bool IsBusy() => NetworkInterface.GetAllNetworkInterfaces().Any(n =>
-        n.OperationalStatus == OperationalStatus.Up &&
-        n.Description.StartsWith("Microsoft Wi-Fi Direct Virtual Adapter", StringComparison.Ordinal));
+        n.OperationalStatus == OperationalStatus.Up && NativeWlanReadOnly.IsWifiDirectGroup(n));
 
     internal static async Task<OwnedWifiDirectGroup> CreateAsync(CancellationToken token,
         bool allowLegacyEndpoint = false, Action? waiting = null)
@@ -115,15 +116,19 @@ internal sealed class OwnedWifiDirectGroup : IAsyncDisposable
     {
         if(!Started || stopRequested || publisher.Status!=WiFiDirectAdvertisementPublisherStatus.Started)
             throw new InvalidOperationException("Owned GO is not running.");
-        var candidates=NetworkInterface.GetAllNetworkInterfaces().Where(n=>
-            System.Text.RegularExpressions.Regex.IsMatch(n.Description,@"^Microsoft Wi-Fi Direct Virtual Adapter(?: #\d+)?$") &&
-            n.OperationalStatus==OperationalStatus.Up).ToArray();
+        var candidates = NetworkInterface.GetAllNetworkInterfaces().Where(n =>
+            n.OperationalStatus == OperationalStatus.Up &&
+            (groupInterfaceId is null
+                ? !activeBeforeStart.Contains(n.Id)
+                : string.Equals(groupInterfaceId, n.Id, StringComparison.OrdinalIgnoreCase)) &&
+            NativeWlanReadOnly.IsWifiDirectGroupOwner(n)).ToArray();
         if(candidates.Length!=1)throw new InvalidOperationException("Owned GO interface is ambiguous.");
         var nic=candidates[0];var channel=NativeWlanReadOnly.Channel(nic.Id);
         var addresses=nic.GetIPProperties().UnicastAddresses.Where(a=>a.Address.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork &&
             a.Address.GetAddressBytes()[0] is not (0 or 127 or 169)).ToArray();
         byte[] mac=nic.GetPhysicalAddress().GetAddressBytes();
         if(addresses.Length!=1 || mac.Length!=6 || channel is not {Error:0,Value:>0})throw new InvalidOperationException("Owned GO IP, MAC or channel is not ready.");
+        groupInterfaceId = nic.Id;
         return new(){Ssid=ssid,Passphrase=password,Mac=string.Join(":",mac.Select(b=>b.ToString("X2"))),InterfaceId=nic.Id,Address=addresses[0].Address,Channel=channel.Value!.Value};
     }
     internal async Task<PrivateConfiguration> WaitForConfigurationAsync(CancellationToken token)
@@ -140,6 +145,11 @@ internal sealed class OwnedWifiDirectGroup : IAsyncDisposable
     public async Task StartAsync(CancellationToken token)
     {
         if(Started || stopRequested)throw new InvalidOperationException("An owned group cannot be restarted.");
+        var active = NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up).ToArray();
+        if (active.Any(NativeWlanReadOnly.IsWifiDirectGroup)) throw new BusyException();
+        activeBeforeStart = active.Select(n => n.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        token.ThrowIfCancellationRequested();
         publisher.Start();
         await started.Task.WaitAsync(TimeSpan.FromSeconds(12),token);
         Started=true;

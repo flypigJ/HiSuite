@@ -634,7 +634,8 @@ finally
         try { await preparingServices; }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            report["failureStage"] = firewallFailed ? "firewall" : "direct-setup";
+            report["failureStage"] = error is OwnedWifiDirectGroup.BusyException ? "direct-busy" :
+                firewallFailed ? "firewall" : "direct-setup";
             report["directSetupError"] = error.GetType().Name;
         }
         catch (OperationCanceledException) { }
