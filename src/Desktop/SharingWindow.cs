@@ -35,7 +35,6 @@ internal sealed class SharingWindow : Form
     internal LinkUsage? Usage { get; private set; }
     internal event Action? UsageChanged;
     private readonly NetworkNoticeTracker notifications = new();
-    private readonly ActionChip renew = new("重新配对");
     private readonly DevicePicker devices = new();
     private readonly TextBox pin = new() { MaxLength = 6, UseSystemPasswordChar = true, AccessibleName = "六位配对码" };
     private readonly ActionButton share = new("开始配对", ActionGlyph.Pair);
@@ -46,7 +45,7 @@ internal sealed class SharingWindow : Form
     private bool wifiBlocked, checkingWifi;
     private readonly TableLayoutPanel page = Stack(0);
     private readonly TableLayoutPanel actions = Stack(0);
-    private readonly Panel viewport = new() { Dock = DockStyle.Fill };
+    private readonly Panel viewport = new PageViewport { Dock = DockStyle.Fill };
     private readonly PopupResizeSurface resize = new();
     private Rectangle workArea, iconBounds;
     private bool alignTop, fitPending = true;
@@ -95,6 +94,8 @@ internal sealed class SharingWindow : Form
     internal event Action? PairingCompleted;
     internal event Action<bool>? LidChanged;
     internal bool OwnsDialog { get; private set; }
+    [DefaultValue(true)]
+    internal bool AutoDismiss { get; set; } = true;
 
     internal SharingWindow(SharingGrant grant, Func<CancellationToken, Task<WifiReadiness>> ensureWifi,
         IPhoneDiscovery? discovery = null)
@@ -125,7 +126,7 @@ internal sealed class SharingWindow : Form
         Add(page, title, bottom: 4);
         state.AutoSize = false;
         radioBadge.Anchor = AnchorStyles.Left | AnchorStyles.Top;
-        identity.Controls.AddRange([phoneIcon, phone, state, radioBadge, renew]);
+        identity.Controls.AddRange([phoneIcon, phone, state, radioBadge]);
         identity.SizeChanged += (_, _) => ArrangePhone();
         Add(connection, identity, bottom: 6);
         Add(connection, devices, bottom: 6);
@@ -156,7 +157,7 @@ internal sealed class SharingWindow : Form
         actions.Controls.Add(secondary, 1, 0);
         Add(connection, actions);
         Add(page, connection);
-        renew.Click += (_, _) => Run(() =>
+        state.Renew.Click += (_, _) => Run(() =>
         {
             notice = null;
             StartPairing(reuseTarget: true);
@@ -182,12 +183,12 @@ internal sealed class SharingWindow : Form
         };
         VisibleChanged += (_, _) =>
         {
-            outside.Watch(Visible);
+            outside.Watch(AutoDismiss && Visible);
             if (!Visible)
             {
                 motionTimer.Stop();
                 entrance.Reset();
-                resize.Finish(clear: true);
+                resize.Finish();
                 targetBounds = Rectangle.Empty;
                 confirmingChange = false;
                 StopDiscovery();
@@ -226,7 +227,7 @@ internal sealed class SharingWindow : Form
     protected override void OnDeactivate(EventArgs e)
     {
         base.OnDeactivate(e);
-        if (!Visible || OwnsDialog || !IsHandleCreated || Disposing) return;
+        if (!AutoDismiss || !Visible || OwnsDialog || !IsHandleCreated || Disposing) return;
         // WM_ACTIVATE can arrive before focus has left the old child. Check
         // after the focus transition, including during the opening animation.
         int shown = presentation;
@@ -273,7 +274,7 @@ internal sealed class SharingWindow : Form
 
     internal void ApplyTheme(PopupTheme colors)
     {
-        if (theme != colors) resize.Finish(clear: true);
+        if (theme != colors) resize.Finish();
         theme = colors;
         SuspendLayout();
         BackColor = theme.Canvas;
@@ -282,7 +283,7 @@ internal sealed class SharingWindow : Form
         detail.ForeColor = theme.Muted;
         phoneIcon.Theme = theme;
         radioBadge.ForeColor = theme.Muted;
-        renew.Theme = theme;
+        state.Renew.Theme = theme;
         devices.Theme = theme;
         pinField.BackColor = pin.BackColor = theme.Secondary;
         pin.ForeColor = theme.Text;
@@ -513,8 +514,11 @@ internal sealed class SharingWindow : Form
             }
             else Opacity = 1;
         }
-        SetForegroundWindow(Handle);
-        Activate();
+        if (AutoDismiss)
+        {
+            SetForegroundWindow(Handle);
+            Activate();
+        }
     }
 
     private void FitContent()
@@ -536,8 +540,11 @@ internal sealed class SharingWindow : Form
         bool heightChange = targetBounds.Width == width && targetBounds.Height != next.Height;
         bool canAnimate = !overflow && UiMotion.Enabled;
         targetBounds = next;
+        // Never freeze a half-faded status in the resize snapshot.
+        if (heightChange) state.FinishTransition();
         if (heightChange && canAnimate && page.Size == next.Size && Opacity == 1 &&
-            resize.Begin(page, actions.Height + page.Padding.Bottom + LogicalToDeviceUnits(5)))
+            resize.Begin(page, actions.Height + page.Padding.Bottom + LogicalToDeviceUnits(5),
+                connection.Top + (routes.Visible ? routes.Top : actions.Top), theme.WindowBorder))
         {
             entrance.Restart();
             motionTimer.Start();
@@ -547,10 +554,8 @@ internal sealed class SharingWindow : Form
         {
             motionTimer.Stop();
             entrance.Reset();
-            if (!canAnimate) resize.Finish(clear: true);
+            resize.Finish();
             if (Bounds != next) Bounds = next;
-            if (canAnimate && !session.HasValue && page.Size == next.Size)
-                resize.Remember(page);
         }
         if (!viewport.AutoScroll && overflow) viewport.AutoScroll = true;
         fitPending = false;
@@ -565,14 +570,16 @@ internal sealed class SharingWindow : Form
             float progress = elapsed * elapsed * (3 - 2 * elapsed);
             int height = resize.StartHeight + (int)MathF.Round((targetBounds.Height - resize.StartHeight) * progress);
             var bounds = Placement(new Size(targetBounds.Width, height));
-            if (Bounds != bounds) Bounds = bounds;
-            resize.Advance(progress);
-            if (elapsed >= 1)
+            bool presented = resize.Present(bounds);
+            // UpdateLayeredWindow moves the HWND without sending WinForms its
+            // normal resize notification. Keep placement and child layout in sync.
+            if (presented && Bounds != bounds) UpdateBounds();
+            if (!presented || elapsed >= 1)
             {
                 motionTimer.Stop();
                 entrance.Reset();
+                if (Bounds != targetBounds) Bounds = targetBounds;
                 resize.Finish();
-                viewport.Refresh();
             }
             return;
         }
@@ -816,10 +823,8 @@ internal sealed class SharingWindow : Form
             phoneIcon.Location = new Point((width - phoneIcon.Width) / 2, D(PhoneAvatar.TopInset));
             phone.Bounds = new Rectangle(0, y, width, D(PhoneAvatar.NameHeight));
             y += phone.Height;
-            int link = renew.Visible ? renew.Width : 0;
-            int textWidth = Math.Clamp(state.PreferredWidth, 1, Math.Max(1, width - link));
-            state.Bounds = new Rectangle((width - textWidth - link) / 2, y, textWidth, D(PhoneAvatar.CaptionHeight));
-            renew.Location = new Point(state.Right, y + (state.Height - renew.Height) / 2);
+            state.Bounds = new Rectangle(0, y, width, D(PhoneAvatar.CaptionHeight));
+            state.ArrangeLink();
         }
     }
 
@@ -840,19 +845,37 @@ internal sealed class SharingWindow : Form
 
     private void RefreshState()
     {
-        page.SuspendLayout();
-        connection.SuspendLayout();
-        identity.SuspendLayout();
-        try { UpdateControls(); }
+        // SuspendLayout batches measurements, but native child windows can
+        // still paint intermediate positions while controls change visibility.
+        bool freeze = Visible && viewport.IsHandleCreated && Opacity == 1 && !resize.Running;
+        if (freeze) SetRedraw(viewport.Handle, 0xB, 0, 0);
+        try
+        {
+            page.SuspendLayout();
+            connection.SuspendLayout();
+            identity.SuspendLayout();
+            try { UpdateControls(); }
+            finally
+            {
+                identity.ResumeLayout(false);
+                connection.ResumeLayout(true);
+                page.ResumeLayout(true);
+            }
+            FitContent();
+        }
         finally
         {
-            identity.ResumeLayout(false);
-            connection.ResumeLayout(true);
-            page.ResumeLayout(true);
+            if (freeze && viewport.IsHandleCreated)
+            {
+                SetRedraw(viewport.Handle, 0xB, 1, 0);
+                if (!resize.Running) viewport.Invalidate(true);
+            }
         }
-        FitContent();
         if (quitWhenStopped && session is null && pairing is null) ReadyToExit?.Invoke();
     }
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SetRedraw(nint hwnd, int msg, nint enabled, nint unused);
 
     private void UpdateControls()
     {
@@ -887,9 +910,9 @@ internal sealed class SharingWindow : Form
         bool focusPin = waitingForPin && !pin.Visible && Visible;
         pinField.Visible = waitingForPin;
         if (focusPin) pin.Focus();
-        renew.Visible = !confirmingChange && paired && !needsPairing && session is null && pairing is null &&
+        state.Renew.Visible = !confirmingChange && paired && !needsPairing && session is null && pairing is null &&
             !preparing && !(installingDriver && notice != null);
-        renew.Enabled = !installingDriver;
+        state.Renew.Enabled = !installingDriver;
         secondary.Visible = session is null;
         int span = session.HasValue ? 2 : 1;
         if (actions.GetColumnSpan(share) != span)
@@ -1007,7 +1030,7 @@ internal sealed class SharingWindow : Form
         {
             state.Text = "将清除这台电脑上的配对记录";
             statusColor = theme.Danger;
-            detail.Text = "";
+            detail.Text = notice ?? "";
             share.Text = "清除配对";
             share.Enabled = true;
         }
@@ -1023,10 +1046,10 @@ internal sealed class SharingWindow : Form
             if (needsPairing || failedSession) statusColor = theme.Warning;
             UpdateTray(default);
         }
-        // Keep one stable card for the whole paired lifecycle. A disabled row
-        // cannot submit a route change before the engine acknowledges readiness.
+        // Asking whether to forget a phone does not change the pairing. Keep the
+        // disabled card in place so neither confirmation nor cancel resizes the HWND.
         bool keepCard = showRoutes || session.HasValue ||
-            (paired && !needsPairing && !driverNeeded && pairing is null && !confirmingChange);
+            (paired && !needsPairing && !driverNeeded && pairing is null);
         routes.Visible = keepCard;
         if (keepCard)
         {
@@ -1171,7 +1194,6 @@ internal sealed class SharingWindow : Form
 
     private void FinishSession(string? phase, string? action, string? recovery)
     {
-        if (Visible && !resize.Running && UiMotion.Enabled) resize.Remember(page);
         // The engine can write its last byte counts after the final ready frame.
         var finalUsage = LinkUsage.Read(ProductStorage.ReadJson(Path.Combine(ProductStorage.PreparedSession,
             $"{session:N}.status.json"))) ?? Usage;
@@ -1293,8 +1315,21 @@ internal sealed class SharingWindow : Form
         File.Exists(Path.Combine(ProductStorage.Pairing, "binding.dpapi")) &&
         File.Exists(Path.Combine(ProductStorage.Pairing, "identity.dpapi"));
 
-    // Buffer each layout locally. WS_EX_COMPOSITED on the rounded form can
-    // lose the page background and footer when the tray shows a hidden window.
+    // Buffer child layout changes together before measuring a new page. Keep
+    // WS_EX_COMPOSITED off the rounded top-level form and its native frame.
+    private sealed class PageViewport : Panel
+    {
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var style = base.CreateParams;
+                style.ExStyle |= 0x02000000;
+                return style;
+            }
+        }
+    }
+
     private sealed class BufferedLayout : TableLayoutPanel
     {
         internal BufferedLayout() => DoubleBuffered = true;

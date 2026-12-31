@@ -1,107 +1,117 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 
 namespace CommShare.Desktop;
 
-// Both pages are measured at their final width. Reveal the body from the
-// top and pin the action row to the bottom, without resampling any text.
+// Normal painting and native child hit targets resume once the window reaches
+// the new layout. During the resize Windows receives one complete frame per tick.
 internal sealed class PopupResizeSurface : Control
 {
-    private Bitmap? previous, current;
-    private int footer;
-    private float progress;
-    internal int StartHeight => previous?.Height ?? 0;
-    internal bool Running => previous != null;
+    private const int ExStyle = -20, Layered = 0x80000;
+    private Bitmap? page;
+    private int footer, gap;
+    private Color border;
+    internal int StartHeight { get; private set; }
+    internal bool Running => page != null;
 
     internal PopupResizeSurface()
     {
         Visible = TabStop = false;
         Dock = DockStyle.Fill;
-        SetStyle(ControlStyles.Opaque | ControlStyles.ResizeRedraw | ControlStyles.OptimizedDoubleBuffer, true);
+        SetStyle(ControlStyles.Opaque, true);
     }
 
-    private static Bitmap Snapshot(Control page)
+    internal bool Begin(Control content, int actionsHeight, int gapTop, Color edge)
     {
-        var image = new Bitmap(page.Width, page.Height, PixelFormat.Format32bppRgb);
-        try { page.DrawToBitmap(image, page.ClientRectangle); }
-        catch { image.Dispose(); throw; }
-        return image;
-    }
+        if (Parent is not Form host || !host.IsHandleCreated || content.Height <= actionsHeight ||
+            host.Height <= actionsHeight || content.Width != host.Width) return false;
 
-    internal void Remember(Control page)
-    {
-        current?.Dispose();
-        current = Snapshot(page);
-    }
+        var style = GetWindowLong(host.Handle, ExStyle);
+        // Never take over a window still using the native opacity animation.
+        if (!Running && (style & Layered) != 0) return false;
+        var next = new Bitmap(content.Width, content.Height, PixelFormat.Format32bppRgb);
+        try { content.DrawToBitmap(next, content.ClientRectangle); }
+        catch { next.Dispose(); throw; }
 
-    internal bool Begin(Control page, int actionsHeight)
-    {
-        if (current == null || current.Width != page.Width || page.Height <= actionsHeight) return false;
-        if (Running)
-        {
-            // A second command can reverse an unfinished transition.
-            var visible = Snapshot(this);
-            previous?.Dispose();
-            current.Dispose();
-            previous = visible;
-        }
-        else previous = current;
-        current = Snapshot(page);
+        StartHeight = host.Height;
         footer = actionsHeight;
-        progress = 0;
-        BackColor = page.BackColor;
+        gap = Math.Clamp(gapTop, 0, content.Height - footer);
+        border = edge;
+        BackColor = content.BackColor;
+        page?.Dispose();
+        page = next;
+        if ((style & Layered) == 0) SetWindowLong(host.Handle, ExStyle, style | Layered);
+        if (!Present(host.Bounds))
+        {
+            Finish();
+            return false;
+        }
+        // Keep input away from real controls until their bounds match the frame.
         BringToFront();
         Show();
-        Refresh();
         return true;
     }
 
-    internal void Advance(float amount)
+    internal bool Present(Rectangle bounds)
     {
-        progress = amount;
-        Refresh();
+        if (page == null || Parent is not { IsHandleCreated: true } host ||
+            bounds.Width != page.Width || bounds.Height <= footer) return false;
+        using var frame = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppPArgb);
+        using (var g = Graphics.FromImage(frame))
+        {
+            g.Clear(BackColor);
+            int extra = bounds.Height - page.Height;
+            // Pin the actions to the tray and fit the new layout at its natural
+            // scale. Never splice a strip of the previous page into the new one.
+            int split = extra >= 0 ? gap : bounds.Height - footer;
+            g.DrawImageUnscaledAndClipped(page, new Rectangle(0, 0, bounds.Width, split));
+            if (extra < 0)
+            {
+                int depth = Math.Min(-extra, LogicalToDeviceUnits(12));
+                var edge = new Rectangle(0, split - depth, bounds.Width, depth);
+                using var brush = new LinearGradientBrush(edge, Color.FromArgb(0, BackColor), BackColor, LinearGradientMode.Vertical);
+                g.FillRectangle(brush, edge);
+            }
+            int bottomStart = extra >= 0 ? split + extra : split;
+            g.SetClip(new Rectangle(0, bottomStart, bounds.Width, bounds.Height - bottomStart));
+            g.DrawImageUnscaled(page, 0, extra);
+            g.ResetClip();
+
+            // Per-pixel layered windows don't receive the normal DWM corners.
+            var box = new Rectangle(0, 0, frame.Width - 1, frame.Height - 1);
+            int radius = LogicalToDeviceUnits(8);
+            var size = new Size(radius, radius);
+            using var cut = new GraphicsPath(FillMode.Alternate);
+            cut.AddRectangle(Rectangle.Inflate(box, 2, 2));
+            cut.AddRoundedRectangle(box, size);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.CompositingMode = CompositingMode.SourceCopy;
+            g.FillPath(Brushes.Transparent, cut);
+            using var pen = new Pen(border, LogicalToDeviceUnits(1));
+            g.DrawRoundedRectangle(pen, box, size);
+        }
+        return LayeredBitmap.Present(host.Handle, frame, bounds.Location);
     }
 
-    internal void Finish(bool clear = false)
+    internal void Finish()
     {
+        if (page == null) return;
+        page.Dispose();
+        page = null;
         Hide();
         SendToBack();
-        previous?.Dispose();
-        previous = null;
-        if (clear) { current?.Dispose(); current = null; }
-    }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        var g = e.Graphics;
-        g.Clear(BackColor);
-        if (previous == null || current == null) return;
-        int body = Math.Max(0, Height - footer);
-        int shared = Math.Min(current.Height, previous.Height) - footer;
-        int clip = Math.Min(body, shared);
-        if (clip > 0)
-            g.DrawImageUnscaledAndClipped(current, new Rectangle(0, 0, Width, clip));
-        if (body > shared)
-        {
-            bool expanding = current.Height > previous.Height;
-            var taller = expanding ? current : previous;
-            int extra = body - shared;
-            float amount = expanding ? progress : 1 - progress;
-            using var fade = new ImageAttributes();
-            fade.SetColorMatrix(new ColorMatrix { Matrix33 = Math.Min(1, amount * 1.6f) });
-            g.DrawImage(taller, new Rectangle(0, shared, Width, extra), 0, shared, Width, extra, GraphicsUnit.Pixel, fade);
-            int depth = Math.Min(extra, LogicalToDeviceUnits(12));
-            var edge = new Rectangle(0, body - depth, Width, depth);
-            using var veil = new LinearGradientBrush(edge, Color.FromArgb(0, BackColor),
-                Color.FromArgb((int)(255 * Math.Min(1, (1 - amount) * 5)), BackColor), LinearGradientMode.Vertical);
-            g.FillRectangle(veil, edge);
-        }
-        g.DrawImage(current, new Rectangle(0, body, Width, footer), 0, current.Height - footer, Width, footer, GraphicsUnit.Pixel);
+        if (Parent is not { IsHandleCreated: true } host) return;
+        SetWindowLong(host.Handle, ExStyle, GetWindowLong(host.Handle, ExStyle) & ~Layered);
+        if (host.Visible) host.Refresh();
     }
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { previous?.Dispose(); current?.Dispose(); }
+        if (disposing) page?.Dispose();
         base.Dispose(disposing);
     }
+
+    [DllImport("user32.dll")] private static extern int GetWindowLong(nint hwnd, int index);
+    [DllImport("user32.dll")] private static extern int SetWindowLong(nint hwnd, int index, int value);
 }

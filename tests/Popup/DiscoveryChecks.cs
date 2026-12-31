@@ -58,6 +58,9 @@ internal static partial class PopupChecks
             return power.Task.WaitAsync(token);
         }, search);
         File.WriteAllText(ProductStorage.TargetNameFile, "我的 Pura 80 Pro");
+        popup.AutoDismiss = false;
+        const int extendedStyle = -20, noActivate = 0x08000000;
+        SetWindowLong(popup.Handle, extendedStyle, GetWindowLong(popup.Handle, extendedStyle) | noActivate);
         popup.ApplyTheme(PopupTheme.Dark);
         var work = Screen.PrimaryScreen!.WorkingArea;
         int center = work.Left + work.Width / 4;
@@ -67,8 +70,8 @@ internal static partial class PopupChecks
         Pump(310);
         var bounds = popup.Bounds;
         int gap = popup.LogicalToDeviceUnits(8);
-        if (bounds.Left + bounds.Width / 2 != center || bounds.Bottom != work.Bottom - gap)
-            throw new Exception("Popup was not centered over the tray icon.");
+        if (!popup.Visible || bounds.Left + bounds.Width / 2 != center || bounds.Bottom != work.Bottom - gap)
+            throw new Exception($"Popup placement: visible={popup.Visible}, bounds={bounds}, center={center}, bottom={work.Bottom - gap}.");
         var viewport = popup.Controls.OfType<Panel>().Single();
         var picker = Descendants(popup).OfType<DevicePicker>().Single();
         void Save(string name)
@@ -103,8 +106,14 @@ internal static partial class PopupChecks
             }
         }
         var trace = new List<string> { "stage,elapsed,height,bottom" };
+        var card = Descendants(popup).OfType<SurfaceCard>().Single();
+        var status = Descendants(popup).OfType<ConnectionStatus>().Single();
+        var statusBounds = status.RectangleToScreen(status.ClientRectangle);
+        var overlay = popup.Controls.OfType<PopupResizeSurface>().Single();
+        var cardBounds = card.RectangleToScreen(card.ClientRectangle);
         void Animate(string stage, string button)
         {
+            bool confirming = stage != "searching";
             var heights = new HashSet<int> { popup.Height };
             var clock = System.Diagnostics.Stopwatch.StartNew();
             void Record(object? _, EventArgs args)
@@ -116,6 +125,7 @@ internal static partial class PopupChecks
             var action = FindButton(popup, button);
             if (!action.CanSelect || !action.Enabled || !popup.Visible)
                 throw new Exception($"Action unavailable at {stage}: {action.Bounds}, {popup.Bounds}, {action.Enabled}.");
+            var buttonBounds = action.RectangleToScreen(action.ClientRectangle);
             action.PerformClick();
             // The resize clock starts after WinForms measures and snapshots the target.
             long layoutMs = clock.ElapsedMilliseconds;
@@ -126,10 +136,19 @@ internal static partial class PopupChecks
                 if (popup.Width != bounds.Width || popup.Bottom != bounds.Bottom || popup.Left != bounds.Left ||
                     viewport.HorizontalScroll.Visible || viewport.VerticalScroll.Visible)
                     throw new Exception($"Placement or scroll changed during {stage}.");
+                if (confirming && (popup.Bounds != bounds || overlay.Visible || !card.Visible ||
+                    card.RectangleToScreen(card.ClientRectangle) != cardBounds ||
+                    status.RectangleToScreen(status.ClientRectangle) != statusBounds ||
+                    action.RectangleToScreen(action.ClientRectangle) != buttonBounds ||
+                    card.Controls.OfType<RouteOption>().Any(option => option.Enabled)))
+                    throw new Exception($"The confirmation changed the pairing layout or enabled a route during {stage}.");
                 if (!sampled && clock.ElapsedMilliseconds - layoutMs >= 100 && capture)
                 {
                     sampled = true;
                     DwmFlush();
+                    var center = new Point(buttonBounds.Left + buttonBounds.Width / 2, buttonBounds.Top + buttonBounds.Height / 2);
+                    if (confirming && WindowFromPoint(center) != action.Handle)
+                        throw new Exception($"The visible action button was covered during {stage}.");
                     Save(stage + "-mid");
                 }
                 Thread.Sleep(4);
@@ -137,12 +156,28 @@ internal static partial class PopupChecks
             popup.SizeChanged -= Record;
             Present();
             Save(stage);
+            if (capture && confirming)
+            {
+                var line = popup.RectangleToClient(status.RectangleToScreen(status.ClientRectangle));
+                var cardBox = popup.RectangleToClient(cardBounds);
+                using var before = new Bitmap(Path.Combine(path, "paired.png"));
+                using var mid = new Bitmap(Path.Combine(path, stage + "-mid.png"));
+                using var end = new Bitmap(Path.Combine(path, stage + ".png"));
+                for (int y = 0; y < cardBox.Bottom; ++y)
+                {
+                    // Only the confirmation line and action buttons should change.
+                    if (y >= line.Top && y < cardBox.Top) continue;
+                    for (int x = 0; x < before.Width; ++x)
+                        if (before.GetPixel(x, y) != mid.GetPixel(x, y) || before.GetPixel(x, y) != end.GetPixel(x, y))
+                            throw new Exception($"Unchanged content moved at {x},{y} during {stage}.");
+                }
+            }
             Console.WriteLine($"{stage}: {heights.Count} heights, {heights.First()} -> {popup.Height}, layout {layoutMs}ms");
             if (popup.Height != viewport.Controls[0].Height)
                 throw new Exception($"Animation did not settle to the measured window height during {stage}.");
-            if (stage == "searching" && heights.Count != 1)
-                throw new Exception("The handset and search views should have the same height.");
-            if (UiMotion.Enabled && stage != "searching" && heights.Count < 4)
+            if (confirming && heights.Count != 1)
+                throw new Exception("The pairing confirmation must stay in place.");
+            if (!confirming && UiMotion.Enabled && heights.Count < 4)
                 throw new Exception($"Abrupt height change in {stage}. {clock.ElapsedMilliseconds} ms, {string.Join(" / ", trace.TakeLast(4))}");
         }
         Save("paired");
@@ -151,10 +186,20 @@ internal static partial class PopupChecks
         if (popup.Bounds != bounds) throw new Exception("Cancel did not return to the original placement.");
         FindButton(popup, "更换手机").PerformClick();
         Pump(65);
-        FindButton(popup, "保留配对").PerformClick();
+        var keep = FindButton(popup, "保留配对");
+        if (capture)
+        {
+            var hit = new Point(keep.Width / 2, keep.Height / 2);
+            if (WindowFromPoint(keep.PointToScreen(hit)) != keep.Handle)
+                throw new Exception("Cannot cancel immediately with the visible keep button.");
+            nint click = (hit.Y << 16) | hit.X;
+            SendPopupMessage(keep.Handle, 0x201, 1, click);
+            SendPopupMessage(keep.Handle, 0x202, 0, click);
+        }
+        else keep.PerformClick();
         Pump(290);
-        if (popup.Bounds != bounds || popup.Controls.OfType<PopupResizeSurface>().Single().Visible)
-            throw new Exception("Reversing an unfinished height transition left an overlay or incorrect bounds.");
+        if (popup.Bounds != bounds || overlay.Visible)
+            throw new Exception("A quick cancel left an overlay or incorrect bounds.");
         FindButton(popup, "更换手机").PerformClick();
         Pump(300);
         Animate("searching", "清除配对");

@@ -157,11 +157,13 @@ internal class CenteredLabel : Label
 internal sealed class ConnectionStatus : CenteredLabel
 {
     private readonly RowTransition transition;
+    internal readonly ActionChip Renew = new("重新配对");
 
     internal ConnectionStatus() : base("", 8.25f)
     {
         transition = new(this);
         DoubleBuffered = true;
+        Controls.Add(Renew);
         TextChanged += (_, _) =>
         {
             // Rapid engine progress messages share one entrance. Never fade
@@ -171,12 +173,23 @@ internal sealed class ConnectionStatus : CenteredLabel
         VisibleChanged += (_, _) => { if (!Visible) transition.Finish(); };
     }
 
+    internal void FinishTransition() => transition.Finish();
+
+    // Keep a single full-width status row. Shrinking the label to the new
+    // text width first lets Windows display a cropped copy of the old text.
+    internal void ArrangeLink()
+    {
+        if (!Renew.Visible) return;
+        int available = Math.Max(1, Width - Renew.Width);
+        Renew.Location = new Point((available + Math.Min(available, PreferredWidth)) / 2, (Height - Renew.Height) / 2);
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         float progress = UiMotion.EaseOutCubic(transition.Progress);
-        var box = ClientRectangle;
-        box.Y += (int)MathF.Round(LogicalToDeviceUnits(2) * (1 - progress));
         var ink = UiMotion.Lerp(BackColor, ForeColor, .65f + .35f * progress);
+        var box = ClientRectangle;
+        if (Renew.Visible) box.Width = Math.Max(1, box.Width - Renew.Width);
         DrawCaption(e.Graphics, box, ink);
     }
 

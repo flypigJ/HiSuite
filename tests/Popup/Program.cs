@@ -392,13 +392,16 @@ internal static partial class PopupChecks
 
     private static void CheckMotion(SharingWindow popup, string folder, string mode)
     {
+        // Outside clicks are covered separately in CheckDismiss.
+        popup.AutoDismiss = false;
         bool record = mode == "--record-motion";
         Directory.CreateDirectory(folder);
         SharingGrant.DelayConnection = true;
         SignalFrame latest = default;
         popup.TrayStatusChanged += next => latest = next;
         popup.ApplyTheme(PopupTheme.Light);
-        popup.FitTo(Screen.PrimaryScreen!.WorkingArea);
+        var work = Screen.PrimaryScreen!.WorkingArea;
+        popup.FitTo(work, new Rectangle(work.Left + work.Width / 4 - 16, work.Bottom, 32, 32));
         var viewport = (ScrollableControl)popup.Controls[0];
         var trace = new List<string> { "timeMs,stage,x,y,width,height,scroll,contentWidth,contentHeight" };
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -438,7 +441,10 @@ internal static partial class PopupChecks
             if (!name.Visible || name.Height < name.Font.Height || name.Width < name.PreferredWidth)
                 throw new Exception($"Phone name clipped during {phase}: {name.Size}");
         }
+        // Apply topmost after showing the non-activating test window, as in CheckIndicator.
+        popup.TopMost = false;
         popup.ShowAnimated();
+        popup.TopMost = true;
         Sample("open", 350);
         idle = popup.Bounds;
         if (card.Controls.OfType<RouteOption>().Any(x => x.Enabled))

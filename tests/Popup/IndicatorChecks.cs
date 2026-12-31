@@ -27,19 +27,21 @@ internal static partial class PopupChecks
         using var bar = new Form
         {
             FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual,
-            ShowInTaskbar = false, TopMost = true, BackColor = Color.FromArgb(28, 28, 28),
+            ShowInTaskbar = false, BackColor = Color.FromArgb(28, 28, 28),
             ClientSize = new Size(96, 64), Location = new Point(work.Left + 120, work.Top + 100)
         };
         var native = new Rectangle(32, 16, 32, 32);
         bar.Paint += (_, e) => e.Graphics.FillEllipse(Brushes.Magenta, Rectangle.Inflate(native, 0, -4));
         SetWindowLong(bar.Handle, -20, GetWindowLong(bar.Handle, -20) | 0x08000000);
         bar.Show();
+        bar.TopMost = true;
         Pump(120);
         SynchronizationContext.SetSynchronizationContext(ui);
         var slot = bar.RectangleToScreen(native);
         var expected = ShellIndicator.IconBounds(slot);
         var center = new Point(slot.Left + slot.Width / 2, slot.Top + slot.Height / 2);
         var target = WindowFromPoint(center);
+        if (target != bar.Handle) throw new Exception("The simulated network slot is covered before the indicator starts.");
         void WaitForVisibility(ShellIndicator layer, bool visible)
         {
             long deadline = Environment.TickCount64 + 3000;
@@ -122,11 +124,19 @@ internal static partial class PopupChecks
             using var cover = new Form
             {
                 FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual,
-                ShowInTaskbar = false, TopMost = true, Bounds = vertical.Bounds
+                ShowInTaskbar = false, Bounds = vertical.Bounds
             };
             SetWindowLong(cover.Handle, -20, GetWindowLong(cover.Handle, -20) | 0x08000000);
             cover.Show();
+            cover.TopMost = true;
+            bar.TopMost = false;
+            cover.BringToFront();
+            Pump(90);
+            if (WindowFromPoint(center) != cover.Handle)
+                throw new Exception($"The cover is not on top at {center}: cover={cover.Handle}/{GetWindowLong(cover.Handle,-20):X8} " +
+                    $"tray={bar.Handle}/{GetWindowLong(bar.Handle,-20):X8} hit={WindowFromPoint(center)}.");
             WaitForVisibility(vertical, false);
+            bar.TopMost = true;
             cover.Hide();
             WaitForVisibility(vertical, true);
         }

@@ -217,37 +217,12 @@ internal sealed class ShellIndicator : IDisposable
             SignalArtwork.Draw(g, new Rectangle(Point.Empty, area.Size), light ? Color.Black : Color.White,
                 frame.Bars, frame.Radio, frame.ShowOnTaskbar, frame.Activity, taskbar: true);
         }
-        if (!PushLayeredBitmap(handle, surface, dst)) { HideWindow(); return; }
+        if (!LayeredBitmap.Present(handle, surface, dst)) { HideWindow(); return; }
         rendered = frame;
 
         Bounds = area;
         Visible = SetWindowPos(handle, popupFallback ? -1 : 0, dst.X, dst.Y, area.Width, area.Height, 0x0050);
         if (!Visible) HideWindow();
-    }
-
-    private static bool PushLayeredBitmap(nint hwnd, Bitmap surface, Point dst)
-    {
-        nint screenDc = GetDC(0);
-        if (screenDc == 0) return false;
-        nint memDc = CreateCompatibleDC(screenDc);
-        if (memDc == 0) { ReleaseDC(0, screenDc); return false; }
-        nint hBmp = surface.GetHbitmap(Color.FromArgb(0));
-        nint old = SelectObject(memDc, hBmp);
-        try
-        {
-            var ptDst = new NativePoint { X = dst.X, Y = dst.Y };
-            var sz = new NativeSize { Cx = surface.Width, Cy = surface.Height };
-            var ptSrc = new NativePoint { X = 0, Y = 0 };
-            var blend = new BlendFunction { Op = 0, Flags = 0, Alpha = 255, Format = 1 }; // AC_SRC_ALPHA
-            return UpdateLayeredWindow(hwnd, screenDc, ref ptDst, ref sz, memDc, ref ptSrc, 0, ref blend, 2); // ULW_ALPHA
-        }
-        finally
-        {
-            SelectObject(memDc, old);
-            DeleteObject(hBmp);
-            DeleteDC(memDc);
-            ReleaseDC(0, screenDc);
-        }
     }
 
     private void HideWindow()
@@ -279,25 +254,13 @@ internal sealed class ShellIndicator : IDisposable
         appearance.Dispose();
     }
 
-    [StructLayout(LayoutKind.Sequential)] private struct NativePoint { public int X, Y; }
-    [StructLayout(LayoutKind.Sequential)] private struct NativeSize { public int Cx, Cy; }
-    [StructLayout(LayoutKind.Sequential, Pack = 1)] private struct BlendFunction { public byte Op, Flags, Alpha, Format; }
-
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern nint CreateWindowExW(int exStyle, string cls, string title, int style,
         int x, int y, int w, int h, nint parent, nint menu, nint instance, nint param);
     [DllImport("user32.dll")] private static extern bool DestroyWindow(nint hwnd);
     [DllImport("user32.dll")] private static extern bool GetWindowBand(nint hwnd, out uint pdwBand);
-    [DllImport("user32.dll")] private static extern bool UpdateLayeredWindow(nint hwnd, nint hdcDst, ref NativePoint pptDst,
-        ref NativeSize psize, nint hdcSrc, ref NativePoint pptSrc, uint crKey, ref BlendFunction pblend, uint dwFlags);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, int flags);
     [DllImport("user32.dll")] private static extern bool ShowWindow(nint hwnd, int cmdShow);
     [DllImport("user32.dll")] private static extern bool IsWindow(nint hwnd);
     [DllImport("user32.dll")] private static extern bool ScreenToClient(nint hwnd, ref Point pt);
-    [DllImport("user32.dll")] private static extern nint GetDC(nint hwnd);
-    [DllImport("user32.dll")] private static extern int ReleaseDC(nint hwnd, nint dc);
-    [DllImport("gdi32.dll")] private static extern nint CreateCompatibleDC(nint hdc);
-    [DllImport("gdi32.dll")] private static extern bool DeleteDC(nint hdc);
-    [DllImport("gdi32.dll")] private static extern nint SelectObject(nint hdc, nint obj);
-    [DllImport("gdi32.dll")] private static extern bool DeleteObject(nint obj);
 }
