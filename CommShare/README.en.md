@@ -29,6 +29,8 @@
 
 Your phone needs HarmonyOS 5 or later and support for communication sharing. Your PC must support Bluetooth and Wi-Fi Direct and run an x64 edition of Windows 10 (version 2004 or later) or Windows 11.
 
+CommShare uses the [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/download/dotnet/10.0). If it is missing, choose **下载并安装** (Download and install) in HiSuite or install it manually from Microsoft’s download page. You may also need Npcap the first time you connect.
+
 Six-digit pairing, manual sharing and **Connect when offline** work without Huawei PC Manager or HMS Core on the PC.
 
 1. Unlock your phone. Turn on Bluetooth, Wi-Fi, mobile data and **通信共享** (Communication sharing). Leave Bluetooth settings open.

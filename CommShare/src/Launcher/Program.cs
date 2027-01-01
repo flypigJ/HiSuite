@@ -1,5 +1,6 @@
-// Built with the .NET Framework compiler included in Windows. The desktop,
-// pairing and engine processes share the packaged .NET 10 runtime.
+// Windows includes the .NET Framework used by this launcher. The applications
+// run with the machine-wide .NET 10 Desktop Runtime for Windows x64.
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -32,6 +33,15 @@ internal static class Program
             // The existing desktop already owns its verified runtime and UAC
             // grant. Sending its normal activation event needs no second child.
             if (args.Length == 0 && ActivateExisting(@"Local\CommShareLocal.Desktop.Show")) return 0;
+
+            if (InstalledHost() == null)
+            {
+                const string message = "请先安装 Microsoft .NET 10 桌面运行时 (Windows x64)，然后重新打开通信共享。\n" +
+                    "https://dotnet.microsoft.com/download/dotnet/10.0";
+                if (check) Console.Error.WriteLine(message);
+                else MessageBox.Show(message, "HiSuite", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return 3;
+            }
 
             string root = check ? Path.GetTempPath() :
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -74,6 +84,33 @@ internal static class Program
             else Console.Error.WriteLine(error.Message);
             return 1;
         }
+    }
+
+    internal static string InstalledHost()
+    {
+        // Match the global x64 apphost search, independent of PATH or the current directory.
+        string root;
+        using (var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32))
+        using (var key = machine.OpenSubKey(@"SOFTWARE\dotnet\Setup\InstalledVersions\x64"))
+            root = key == null ? null : key.GetValue("InstallLocation") as string;
+        if (String.IsNullOrEmpty(root))
+            root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet");
+        string host = Path.Combine(root, "dotnet.exe");
+        return File.Exists(host) && HasRuntime(root, "Microsoft.NETCore.App", "coreclr.dll") &&
+            HasRuntime(root, "Microsoft.WindowsDesktop.App", "System.Windows.Forms.dll") ? host : null;
+    }
+
+    private static bool HasRuntime(string root, string framework, string library)
+    {
+        string shared = Path.Combine(root, "shared", framework);
+        if (!Directory.Exists(shared)) return false;
+        foreach (string folder in Directory.EnumerateDirectories(shared, "10.0.*"))
+        {
+            Version version;
+            if (Version.TryParse(Path.GetFileName(folder), out version) &&
+                version.Major == 10 && version.Minor == 0 && File.Exists(Path.Combine(folder, library))) return true;
+        }
+        return false;
     }
 
     // Keep WinForms out of the launcher's normal activation path.

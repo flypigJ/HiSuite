@@ -1,5 +1,7 @@
 # 华为分享 · 附近分享
 
+需要 [.NET 10 桌面运行时（Windows x64）](https://dotnet.microsoft.com/download/dotnet/10.0)。包内不附带 .NET 运行时或 WinUI。若提示缺少运行时，请自行安装 **.NET Desktop Runtime 10.0** 的 Windows x64 版本，再打开程序。
+
 运行 `HuaweiShare.exe` 打开托盘面板。单文件版会在当前用户目录校验和展开组件。若要开启右键菜单或开机启动，请先把程序放到固定位置。
 
 ## 发送与接收

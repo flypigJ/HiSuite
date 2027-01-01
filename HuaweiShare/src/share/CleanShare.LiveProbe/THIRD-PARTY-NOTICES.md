@@ -17,4 +17,5 @@ artwork belong to their respective owners. This independent local preview is
 not an official Huawei application. No rights to redistribute the firmware
 artwork are conferred. The tray UI and launcher adapt this workspace's
 CommShare implementation. See dotnet-LICENSE.txt and dotnet-ThirdPartyNotices.txt
-for the bundled Microsoft .NET runtime.
+for Microsoft .NET apphost notices. The .NET 10 Desktop Runtime for Windows x64
+is installed separately.

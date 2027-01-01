@@ -32,6 +32,9 @@ function Assert-ApplicationPayload([string]$File) {
     if (!($entries -match "^$licenseHash [0-9]+ LICENSE$")) { throw "Missing GPL license in $File" }
     foreach ($entry in $entries) {
         $name = ($entry -split ' ', 3)[2]
+        if ($name -match '(^|/)(dotnet\.exe|coreclr\.dll|clrjit\.dll|hostfxr\.dll|hostpolicy\.dll|System\.[^/]+\.dll|Microsoft\.UI\.Xaml.*|Microsoft\.WindowsAppRuntime.*|Microsoft\.WinUI.*)$') {
+            throw "Runtime bundled in $File ($name)"
+        }
         if (!$name -or $name -match '(^|/)(hmscore|hwaccount|hwdistributed|(?:lib)?(?:huks|softbus)|huaweipc)|\.(msi|hap|appx|msix|pfx|p12|key|dpapi|db|log)$') {
             throw "Unexpected component in $File ($name)"
         }
@@ -56,16 +59,16 @@ foreach ($script in 'Install.ps1','Uninstall.ps1','InstallCommon.ps1') {
 }
 Copy-Item -LiteralPath (Join-Path $repo 'LICENSE') -Destination $stage
 
-# Bind the exact archive to the WinUI launcher. The running installer also
+# Bind the exact archive to the WPF launcher. The running installer also
 # checks the entry list, file versions and digest before invoking any script.
 $zip = Join-Path $work 'payload.zip'
 [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::NoCompression, $false)
-$size = [math]::Ceiling((Get-ChildItem -LiteralPath $stage -File -Recurse | Measure-Object -Property Length -Sum).Sum / 1MB)
+$size = (Get-ChildItem -LiteralPath $stage -File -Recurse | Measure-Object -Property Length -Sum).Sum
 $metadata = Join-Path $work 'size.txt'
 [IO.File]::WriteAllLines($metadata, [string[]]@("$size", (Get-FileHash -LiteralPath $zip).Hash), [Text.Encoding]::ASCII)
 $publish = Join-Path $work 'setup'
-& dotnet publish $project -c Release -o $publish "-p:SizeFile=$metadata" -p:UseSharedCompilation=false --disable-build-servers -v:q
-if ($LASTEXITCODE -ne 0) { throw 'WinUI installer build failed.' }
+& dotnet build $project -c Release -o $publish "-p:SizeFile=$metadata" -p:UseSharedCompilation=false --disable-build-servers -v:q
+if ($LASTEXITCODE -ne 0) { throw 'WPF installer build failed.' }
 $launcher = Join-Path $publish 'HiSuite.Setup.exe'
 Assert-SuiteVersion $launcher
 $bundle = Join-Path $work 'HiSuite-Setup.exe'
@@ -82,10 +85,9 @@ try {
 }
 finally { $stream.Dispose() }
 
-# The framework host exercises the same unpacker without requesting elevation.
-$check = Join-Path $installer "bin/Release/$($settings.TargetFramework)/win-x64/HiSuite.Setup.dll"
-& dotnet $check --check-package $bundle
-if ($LASTEXITCODE -ne 0) { throw 'The installer did not accept its own package.' }
+# Exercise the embedded unpacker without running the elevated application.
+$stub = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($launcher))
+$stub.GetType('HiSuite.Package', $true).GetMethod('Verify').Invoke($null, @($bundle))
 [void][IO.Directory]::CreateDirectory($destination)
 [IO.File]::Copy($bundle, $setup)
 Get-FileHash -LiteralPath $setup

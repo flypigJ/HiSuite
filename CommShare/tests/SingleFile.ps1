@@ -1,7 +1,7 @@
 #requires -Version 7.4
 param([Parameter(Mandatory)][string]$Exe, [switch]$SkipFirewallTest)
 
-# Exercise the delivered file without an existing install, pairing, HMS SDK, or system .NET 10.
+# Use the machine-wide x64 Desktop Runtime without an existing app install, pairing or HMS SDK.
 $ErrorActionPreference = 'Stop'
 $source = Get-Item -LiteralPath $Exe
 $sandbox = [IO.Directory]::CreateTempSubdirectory('cs-test-')
@@ -17,9 +17,9 @@ function Invoke-PackageProcess([string]$Path, [string[]]$Arguments, [int]$Expect
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
     $start.Environment['TEMP'] = $start.Environment['TMP'] = $cache.FullName
-    $start.Environment['DOTNET_MULTILEVEL_LOOKUP'] = '0'
     $start.Environment['HUAWEI_ACCOUNT_SDK_DIR'] = Join-Path $sandbox.FullName 'missing-hms-sdk'
-    $start.Environment['DOTNET_ROOT'] = $start.Environment['DOTNET_ROOT_X64'] = (Join-Path $sandbox.FullName 'absent')
+    [void]$start.Environment.Remove('DOTNET_ROOT')
+    [void]$start.Environment.Remove('DOTNET_ROOT_X64')
     $start.Environment['PATH'] = "$env:SystemRoot\System32;$env:SystemRoot"
     foreach ($arg in $Arguments) { $start.ArgumentList.Add($arg) }
     $child = [Diagnostics.Process]::Start($start)
@@ -38,6 +38,13 @@ try {
     $source.CopyTo($copy) | Out-Null
     # Exercise activation with a private event even if the real tray is open.
     $launcher = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($copy))
+    $hostCheck = $launcher.GetType('Program').GetMethod('InstalledHost', [Reflection.BindingFlags]'Static,NonPublic')
+    $dotnet = $hostCheck.Invoke($null, $null)
+    if (!$dotnet) { throw 'Install the .NET 10 Desktop Runtime for Windows x64 before running package checks.' }
+    $runtimeCheck = $launcher.GetType('Program').GetMethod('HasRuntime', [Reflection.BindingFlags]'Static,NonPublic')
+    if ($runtimeCheck.Invoke($null, @($cache.FullName, 'Microsoft.WindowsDesktop.App', 'System.Windows.Forms.dll'))) {
+        throw 'The launcher accepted an absent desktop runtime.'
+    }
     $activate = $launcher.GetType('Program').GetMethod('ActivateExisting', [Reflection.BindingFlags]'Static,NonPublic')
     $testName = 'Local\CommShareLocal.Test.' + [guid]::NewGuid().ToString('N')
     if ($activate.Invoke($null, @($testName))) { throw 'Signaled a missing desktop.' }
@@ -52,6 +59,19 @@ try {
     $roots = @(Get-ChildItem -LiteralPath (Join-Path $cache.FullName 'CommShareLocal/runtime') -Directory)
     if ($roots.Count -ne 1 -or $roots[0].Name -notmatch '^[0-9A-F]{24}$') { throw 'Expected one isolated build cache.' }
     $app = $roots[0].FullName
+    $framework = Get-ChildItem -LiteralPath $app -Recurse -File | Where-Object {
+        $_.Name -match '^(dotnet\.exe|(?:hostfxr|hostpolicy|coreclr|clrjit|System\..+|Microsoft\.UI\.Xaml|Microsoft\.WindowsAppRuntime.*)\.dll)$'
+    }
+    if ($framework) { throw "Bundled framework components: $($framework.Name -join ', ')" }
+    foreach ($entry in 'CommShare','WindowsSharingRuntime','HwCommShare.Independent','HmsDiscovery') {
+        $config = (Get-Content -LiteralPath (Join-Path $app "$entry.runtimeconfig.json") -Raw | ConvertFrom-Json).runtimeOptions
+        $references = @($config.framework) + @($config.frameworks)
+        if ($config.includedFrameworks -or !($references | Where-Object { $_.name -eq 'Microsoft.NETCore.App' -and $_.version -like '10.0.*' }) -or
+            ($entry -eq 'CommShare' -and !($references | Where-Object { $_.name -eq 'Microsoft.WindowsDesktop.App' -and $_.version -like '10.0.*' }))) {
+            throw "Invalid framework references for $entry."
+        }
+    }
+    Write-Output "Verified framework-dependent payload using $dotnet."
     $vendor = Get-ChildItem -LiteralPath $app -Recurse -File | Where-Object {
         $_.Name -match '^(hmscore_.*|HWAccountSdk|(?:lib)?huks.*|HwDistributed.*|(?:lib)?softbus.*)\.(dll|exe)$'
     }
@@ -122,7 +142,7 @@ try {
     [IO.File]::Delete($extra)
     Write-Output 'Missing and changed files restored. Unexpected DLL rejected.'
 
-    Invoke-PackageProcess (Join-Path $app 'dotnet.exe') @((Join-Path $app 'HmsDiscovery.dll'), '--self-test')
+    Invoke-PackageProcess $dotnet @((Join-Path $app 'HmsDiscovery.dll'), '--self-test')
     Invoke-PackageProcess (Join-Path $app 'HwCommShare.Independent.exe') 'self-test'
     Invoke-PackageProcess (Join-Path $app 'WindowsSharingRuntime.exe') '--peer-go-self-test'
     Write-Output 'Local account, pairing and Wi-Fi Direct self-tests passed.'

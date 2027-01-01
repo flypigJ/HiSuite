@@ -15,7 +15,9 @@ $wintun = 'C:\deps\wintun\bin\amd64\wintun.dll'
 
 输出文件为 `out\single-file\CommShare-Local.exe`。脚本会核对 DLL 的 SHA-256，只接受官方压缩包里的 AMD64 版本。再次构建时，用 `-OutputDirectory .\out\build-2` 指定新目录，避免覆盖上一次的结果。
 
-[Publish-SingleFile.ps1](../tools/Publish-SingleFile.ps1) 先调用 [Publish.ps1](../tools/Publish.ps1) 生成自包含目录，再用 Windows 自带的 .NET Framework 编译器把文件和校验清单嵌入[启动程序](../src/Launcher/Program.cs)。内容相同的文件只打包一次。启动器使用 Windows 自带的 LZMS 解压，校验每个文件的长度和 SHA-256，仅恢复缺失或损坏的组件。普通双击时若托盘实例已运行，启动器会直接请求它显示面板。
+单文件版和目录版均依赖系统安装的 [.NET 10 桌面运行时（Windows x64）](https://dotnet.microsoft.com/download/dotnet/10.0)。运行应用和单文件自测前，请确认已安装该运行时。包内不含 `dotnet.exe`、.NET 运行时或 WinUI。
+
+[Publish-SingleFile.ps1](../tools/Publish-SingleFile.ps1) 先调用 [Publish.ps1](../tools/Publish.ps1) 发布应用及其依赖，再用 Windows 自带的 .NET Framework 编译器把文件和校验清单嵌入[启动程序](../src/Launcher/Program.cs)。内容相同的文件只打包一次。启动器使用 Windows 自带的 LZMS 解压，校验每个文件的长度和 SHA-256，仅恢复缺失或损坏的组件。普通双击时若托盘实例已运行，启动器会直接请求它显示面板。
 
 调试时可以直接生成目录版。保留整个 `out\CommShare-win-x64` 目录，从里面启动 `CommShare.exe`。
 

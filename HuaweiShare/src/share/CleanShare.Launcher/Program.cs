@@ -1,5 +1,5 @@
 // Windows .NET Framework bootstrapper adapted from this workspace's CommShare launcher.
-// The desktop and its helpers share a versioned, self-contained .NET 10 runtime.
+// Keep the native desktop apphost so Windows can prompt for a missing .NET 10 Desktop Runtime.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

@@ -12,8 +12,12 @@ internal static class DesktopSelfTest
         try
         {
             foreach (string file in new[] { "HuaweiShare.exe", "HmsDiscovery.exe",
-                "CleanShare.LiveProbe.exe", "CleanShare.dll", "shell-menu/CleanShareMenu.dll", "coreclr.dll" })
+                "CleanShare.LiveProbe.exe", "CleanShare.dll", "shell-menu/CleanShareMenu.dll",
+                "HuaweiShare.runtimeconfig.json", "HmsDiscovery.runtimeconfig.json", "CleanShare.LiveProbe.runtimeconfig.json" })
                 if (!File.Exists(Path.Combine(AppContext.BaseDirectory, file))) throw new FileNotFoundException(file);
+            if (File.Exists(Path.Combine(AppContext.BaseDirectory, "coreclr.dll")) ||
+                File.Exists(Path.Combine(AppContext.BaseDirectory, "Microsoft.UI.Xaml.dll")))
+                throw new InvalidDataException("Unexpected bundled .NET or WinUI runtime.");
             if (!File.Exists(DesktopEntry.Path)) throw new FileNotFoundException("Launcher");
             using var icon = ShareIcons.Launcher(32);
             CheckOffscreenHarmonyUiRenders(output);

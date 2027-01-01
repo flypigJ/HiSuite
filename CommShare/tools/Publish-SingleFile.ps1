@@ -30,7 +30,7 @@ try {
     & (Join-Path $PSScriptRoot 'Publish.ps1') -WintunDll $WintunDll -Dotnet $Dotnet -NoSymbols -OutputDirectory $payload -QuickSettingsDirectory $QuickSettingsDirectory
     $files = Get-ChildItem -LiteralPath $payload -Recurse -File | Sort-Object FullName
     foreach ($required in 'CommShare.exe','HwCommShare.Independent.exe','WindowsSharingRuntime.exe',
-        'dotnet.exe','HmsDiscovery.dll','wintun.dll','Prepare.ps1','LICENSE','notices/Wintun-LICENSE.txt') {
+        'HmsDiscovery.dll','wintun.dll','Prepare.ps1','LICENSE','notices/Wintun-LICENSE.txt') {
         if (!(Test-Path -LiteralPath (Join-Path $payload $required) -PathType Leaf)) { throw "Missing $required" }
     }
     Add-Type -Path (Join-Path $PSScriptRoot 'CommSharePacker.cs')
@@ -38,12 +38,9 @@ try {
     $rows = foreach ($file in $files) {
         $path = [IO.Path]::GetRelativePath($payload, $file.FullName).Replace('\', '/')
         $allowed = ($QuickSettingsDirectory -and $path.StartsWith('QuickSettings/')) -or
-            $path -match '^(?:CommShare|HwCommShare\.Independent|WindowsSharingRuntime|dotnet)\.exe$' -or
+            $path -match '^(?:CommShare|HwCommShare\.Independent|WindowsSharingRuntime)\.exe$' -or
             $path -match '^(?:CommShare|HwCommShare\.Independent|WindowsSharingRuntime|HmsDiscovery)\.(?:deps|runtimeconfig)\.json$' -or
-            $path -match '^(?:Microsoft|System)(?:\.[\w.-]+)?\.dll$' -or
-            $path -match '^(?:Accessibility|BouncyCastle\.Cryptography|clretwrc|clrgc|clrgcexp|clrjit|CommShare|CommShare\.RawIp|coreclr|CryptoCandidate|HmsDiscovery|hostfxr|hostpolicy|HwCommShare\.Independent|mscorrc|msquic|WindowsSharingRuntime|WinRT\.Runtime|wintun)\.dll$' -or
-            $path -match '^host/fxr/\d+\.\d+\.\d+/hostfxr\.dll$' -or
-            $path -match '^zh-Hans/[\w.-]+\.resources\.dll$' -or
+            $path -match '^(?:BouncyCastle\.Cryptography|CommShare|CommShare\.RawIp|CryptoCandidate|HmsDiscovery|HwCommShare\.Independent|Microsoft\.Windows\.SDK\.NET|WindowsSharingRuntime|WinRT\.Runtime|wintun)\.dll$' -or
             $path -in 'Prepare.ps1','LICENSE','README.md','README.en.md','notices/BouncyCastle-LICENSE.md',
                 'notices/dotnet-LICENSE.txt','notices/dotnet-ThirdPartyNotices.txt','notices/Signal-icons.txt','notices/Wintun-LICENSE.txt'
         if (!$allowed) {

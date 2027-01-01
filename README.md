@@ -4,9 +4,41 @@
 </h1>
 
 <p align="center">
-  <strong>全新升级HiSuite，提供更多华为设备间的便捷互联</strong><br>
-  在 Windows 上与附近的华为手机互传文件，也能直接用手机流量上网，无需开启个人热点。
+  <strong>全新升级HiSuite，提供更多华为设备间的便捷互联</strong>
 </p>
+
+<table align="center">
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="HuaweiShare/src/share/CleanShare.ShareMenu/assets/ShareLogo.png" width="36" alt=""><br>
+      <strong>华为分享</strong><br>
+      在电脑和附近的华为手机之间互传文件、文件夹和文字。
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="CommShare/src/Desktop/Assets/Firmware/communicationshare.png" width="36" alt=""><br>
+      <strong>通信共享</strong><br>
+      无需开启热点，电脑就能用手机流量上网。Wi-Fi 恢复后可自动切回。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/send-dark.png">
+        <img src="docs/images/send-light.png" width="268" alt="华为分享已选中附近手机和两个文件，等待发送">
+      </picture><br>
+      <a href="HuaweiShare/README.md">收发文件指南</a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
+        <img src="docs/images/panel-light.png" width="268" alt="通信共享已选中移动数据，电脑正通过手机上网">
+      </picture><br>
+      <a href="CommShare/README.md">连接与上网指南</a>
+    </td>
+  </tr>
+</table>
+
+<p align="center"><sub>一个安装包，两个托盘应用，可分别启动。截图使用示例设备。</sub></p>
 
 <p align="center">
   <a href="https://github.com/flypigJ/HiSuite/releases/latest/download/HiSuite-Setup.exe"><img src="docs/images/download.svg" alt="下载 HiSuite-Setup.exe（Windows x64）" width="202" height="44"></a><br>
@@ -20,22 +52,6 @@
   本项目由社区独立开发，与华为公司无隶属关系。遇到兼容性问题，欢迎提交 <a href="https://github.com/flypigJ/HiSuite/issues/new">Issue</a> 或 <a href="https://github.com/flypigJ/HiSuite/compare">PR</a>。
 </p>
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/send-dark.png">
-    <img src="docs/images/send-light.png" width="268" hspace="8" vspace="4" alt="华为分享已选中附近手机和两个文件，等待发送">
-  </picture>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
-    <img src="docs/images/panel-light.png" width="268" hspace="8" vspace="4" alt="通信共享已选中移动数据，电脑正通过手机上网">
-  </picture>
-</p>
-
-<p align="center">
-  <a href="HuaweiShare/README.md">华为分享</a> · <a href="CommShare/README.md">通信共享</a><br>
-  <sub>一个安装包，两个托盘应用。图中使用示例设备，可按需单独启动。</sub>
-</p>
-
 ## 开始之前
 
 准备一台支持蓝牙和 Wi-Fi 直连的 x64 电脑，运行 Windows 10（2004 及以上）或 Windows 11。打开电脑和手机的蓝牙与 WLAN。通信共享还需要支持该功能的鸿蒙 5 或更高版本手机。
@@ -44,9 +60,11 @@
 
 ## 安装与升级
 
-1. 下载 [HiSuite-Setup.exe](https://github.com/flypigJ/HiSuite/releases/latest/download/HiSuite-Setup.exe)，双击运行，确认管理员授权。安装包包含两个应用和 .NET 运行环境。
-2. 点击 **安装**。默认在开始菜单中添加 **华为分享** 和 **通信共享**，需要哪个就打开哪个。安装目录为 `%ProgramFiles%\HiSuiteLocal`。
-3. 从 CommShare 1.2 或更早版本升级时，先关闭旧版的登录启动选项，再从托盘退出。旧版无法跟随仓库改名后的跳转，首次升级请手动下载安装 1.3。首次使用新版时可能需要重新配对。
+1. 下载 [HiSuite-Setup.exe](https://github.com/flypigJ/HiSuite/releases/latest/download/HiSuite-Setup.exe)，双击运行，确认管理员授权。安装器使用 Windows 自带的 WPF，无需 WinUI。
+2. 点击 **安装**。如果缺少 [.NET 10 桌面运行时（x64）](https://dotnet.microsoft.com/download/dotnet/10.0)，可选择 **下载并安装** 或 **取消**。安装器会在你确认后从微软下载并校验文件。完成微软安装向导后，HiSuite 会继续安装。
+3. 默认在开始菜单中添加 **华为分享** 和 **通信共享**，需要哪个就打开哪个。安装目录为 `%ProgramFiles%\HiSuiteLocal`。
+
+从 CommShare 1.2 或更早版本升级时，先关闭旧版的登录启动选项，再从托盘退出。旧版无法跟随仓库改名后的跳转，首次升级请手动下载安装 1.3。首次使用新版时可能需要重新配对。
 
 从 1.3 开始，两个应用都会在启动时检查正式版更新。也可以右键单击任一托盘图标，选择 **检查更新 → 查看发布页**。完成传输后，从托盘退出两个应用，再运行新版安装包即可一起更新。
 

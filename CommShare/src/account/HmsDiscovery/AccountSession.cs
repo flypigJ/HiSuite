@@ -83,13 +83,9 @@ public sealed class AccountSession : IDisposable
     {
         // The runtime hosts the isolated worker. Only the SDK can attest to the login.
         string assembly = typeof(AccountSession).Assembly.Location;
-        string bundled = Path.Combine(AppContext.BaseDirectory, "dotnet.exe");
-        string? currentDotnet = Environment.ProcessPath is { } proc &&
-            string.Equals(Path.GetFileName(proc), "dotnet.exe", StringComparison.OrdinalIgnoreCase) &&
-            File.Exists(proc) ? proc : null;
-        string host = File.Exists(bundled) ? bundled :
-            currentDotnet ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet", "dotnet.exe");
-        if (!File.Exists(host)) throw new HmsAccountException("请使用完整的便携包，或安装 x64 .NET 10 运行时。");
+        // Reuse the selected runtime's host under <root>/shared/Microsoft.NETCore.App/<version>.
+        string host = Path.GetFullPath(@"..\..\..\dotnet.exe", System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory());
+        if (!File.Exists(host)) throw new HmsAccountException("请先安装 .NET 10 桌面运行时 (x64)。");
         using var pipe = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
         var info = new ProcessStartInfo(host)
         {

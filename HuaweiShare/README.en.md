@@ -34,6 +34,8 @@
 
 Use a PC with Bluetooth and Wi-Fi Direct running Windows 10 x64 (version 2004 or later) or Windows 11 x64, and a phone that supports Huawei Share. Manual transfers work without Huawei PC Manager or signing in on the PC. This edition supports nearby transfers only.
 
+HuaweiShare uses the [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/download/dotnet/10.0). If it is missing, choose **下载并安装** (Download and install) in HiSuite and complete the Microsoft setup wizard. For a standalone build, you can also install the runtime from Microsoft’s download page.
+
 1. Enable Bluetooth and Wi-Fi on both devices. Unlock the phone, turn on **Huawei Share** and make it visible to nearby devices.
 2. Open **华为分享** (HuaweiShare) from Start. Drag files into the panel or click **选择分享内容** (Choose content) to pick files or a folder. Pasting plain text with <kbd>Ctrl</kbd> + <kbd>V</kbd> replaces the file selection.
 3. Click **选择附近设备** (Choose nearby device) and select your phone. Check the last four characters of the ID if several devices share a name. Click **发送** (Send) and accept the transfer on your phone.

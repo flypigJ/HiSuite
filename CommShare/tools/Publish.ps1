@@ -20,116 +20,22 @@ $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 $symbolOptions = @()
 if ($NoSymbols) { $symbolOptions = @('-p:DebugType=none','-p:DebugSymbols=false') }
 
-# Unified single-pass ILLink partial trim across all 4 entrypoints so shared BCL/WinRT
-# assemblies are consistent across CommShare, WindowsSharingRuntime, HwCommShare.Independent, and HmsDiscovery.
-& $Dotnet publish (Join-Path $repoRoot 'src/PublishBundle/PublishBundle.csproj') -c Release -r win-x64 --self-contained true -m:1 -o $OutputDirectory --nologo @symbolOptions
-if ($LASTEXITCODE -ne 0) { throw 'Publish failed for PublishBundle.' }
-
-$bundleRuntimeConfigPath = Join-Path $OutputDirectory 'PublishBundle.runtimeconfig.json'
-$bundleDepsPath = Join-Path $OutputDirectory 'PublishBundle.deps.json'
-if (!(Test-Path -LiteralPath $bundleRuntimeConfigPath) -or !(Test-Path -LiteralPath $bundleDepsPath)) {
-    throw 'PublishBundle metadata files were not produced.'
+# Publish the engine first so its manifest only covers its own dependencies.
+# Leave each app's framework references and dependency graph to the SDK.
+function Publish-CommShareProject([string]$Project) {
+    & $Dotnet publish (Join-Path $repoRoot $Project) -c Release -r win-x64 --self-contained false `
+        -p:AppHostDotNetSearch=Global -m:1 -o $OutputDirectory --nologo @symbolOptions
+    if ($LASTEXITCODE -ne 0) { throw "Publish failed for $Project." }
 }
-$bundleRuntimeConfig = Get-Content -LiteralPath $bundleRuntimeConfigPath -Raw | ConvertFrom-Json
-$bundleDepsRaw = Get-Content -LiteralPath $bundleDepsPath -Raw
-
-# Remove synthetic PublishBundle artifacts and unsigned HmsDiscovery.exe (HmsDiscovery.dll is hosted by Microsoft-signed dotnet.exe).
-foreach ($obsolete in 'PublishBundle.exe','PublishBundle.dll','PublishBundle.pdb','PublishBundle.deps.json','PublishBundle.runtimeconfig.json','HmsDiscovery.exe') {
-    $path = Join-Path $OutputDirectory $obsolete
-    if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
-}
-
+Publish-CommShareProject 'src/Engine/WindowsSharingRuntime.csproj'
 Copy-Item -LiteralPath $wintun.FullName -Destination (Join-Path $OutputDirectory 'wintun.dll')
-$dotnetExe = (Get-Command $Dotnet -ErrorAction Stop).Source
-Copy-Item -LiteralPath $dotnetExe -Destination (Join-Path $OutputDirectory 'dotnet.exe') -Force
-$fxrPath = Join-Path $OutputDirectory 'hostfxr.dll'
-if (Test-Path -LiteralPath $fxrPath) {
-    $fxrVer = ((Get-Item -LiteralPath $fxrPath).VersionInfo.ProductVersion -split '\s+')[0]
-    if ($fxrVer -match '^\d+\.\d+\.\d+') {
-        $fxrDir = New-Item -ItemType Directory -Path (Join-Path $OutputDirectory "host/fxr/$fxrVer") -Force
-        Copy-Item -LiteralPath $fxrPath -Destination (Join-Path $fxrDir.FullName 'hostfxr.dll') -Force
-    }
-}
-
-$utf8NoBom = New-Object Text.UTF8Encoding $false
-function Write-FilteredDeps([string]$TemplateJson, [string]$DestinationPath, [Collections.Generic.HashSet[string]]$AllowedFiles, [bool]$IncludeResources) {
-    $deps = $TemplateJson | ConvertFrom-Json
-    foreach ($targetProp in $deps.targets.PSObject.Properties) {
-        $target = $targetProp.Value
-        $target.PSObject.Properties.Remove('PublishBundle/1.0.0') | Out-Null
-        foreach ($pkgProp in @($target.PSObject.Properties)) {
-            $pkg = $pkgProp.Value
-            foreach ($sectionName in 'runtime','native') {
-                if ($pkg.PSObject.Properties[$sectionName]) {
-                    $section = $pkg.$sectionName
-                    foreach ($assetProp in @($section.PSObject.Properties)) {
-                        $leaf = [IO.Path]::GetFileName($assetProp.Name)
-                        if (!$AllowedFiles.Contains($leaf)) {
-                            $section.PSObject.Properties.Remove($assetProp.Name) | Out-Null
-                        }
-                    }
-                    if (@($section.PSObject.Properties).Count -eq 0) {
-                        $pkg.PSObject.Properties.Remove($sectionName) | Out-Null
-                    }
-                }
-            }
-            if ($pkg.PSObject.Properties['resources']) {
-                if (!$IncludeResources) {
-                    $pkg.PSObject.Properties.Remove('resources') | Out-Null
-                }
-                else {
-                    $resources = $pkg.resources
-                    foreach ($resProp in @($resources.PSObject.Properties)) {
-                        $relPath = $resProp.Name.Replace('/', '\')
-                        if (!(Test-Path -LiteralPath (Join-Path $OutputDirectory $relPath))) {
-                            $resources.PSObject.Properties.Remove($resProp.Name) | Out-Null
-                        }
-                    }
-                    if (@($resources.PSObject.Properties).Count -eq 0) {
-                        $pkg.PSObject.Properties.Remove('resources') | Out-Null
-                    }
-                }
-            }
-        }
-    }
-    if ($deps.libraries.PSObject.Properties['PublishBundle/1.0.0']) {
-        $deps.libraries.PSObject.Properties.Remove('PublishBundle/1.0.0') | Out-Null
-    }
-    [IO.File]::WriteAllText($DestinationPath, ($deps | ConvertTo-Json -Depth 12 -Compress), $utf8NoBom)
-}
-
-# Write self-contained runtimeconfig.json for every entrypoint.
-$runtimeConfigJson = $bundleRuntimeConfig | ConvertTo-Json -Depth 10 -Compress
-foreach ($app in 'CommShare','WindowsSharingRuntime','HwCommShare.Independent','HmsDiscovery') {
-    [IO.File]::WriteAllText((Join-Path $OutputDirectory "$app.runtimeconfig.json"), $runtimeConfigJson, $utf8NoBom)
-}
-
-# Build full file set for Desktop/Pairing/HMS and lean engine-only file set for Program Files\CommShareLocal\engine-<ID>.
-$allRootFiles = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
-foreach ($file in (Get-ChildItem -LiteralPath $OutputDirectory -File)) {
-    [void]$allRootFiles.Add($file.Name)
-}
-$engineExcluded = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
-foreach ($name in @(
-    'CommShare.exe','CommShare.dll','CommShare.deps.json','CommShare.runtimeconfig.json',
-    'HmsDiscovery.dll','HmsDiscovery.deps.json','HmsDiscovery.runtimeconfig.json',
-    'HwCommShare.Independent.exe','HwCommShare.Independent.deps.json','HwCommShare.Independent.runtimeconfig.json',
-    'dotnet.exe',
-    'System.Windows.Forms.dll','System.Windows.Forms.Primitives.dll',
-    'System.Private.Windows.Core.dll','System.Private.Windows.GdiPlus.dll',
-    'System.Drawing.Common.dll','Accessibility.dll',
-    'Microsoft.VisualBasic.dll','Microsoft.VisualBasic.Forms.dll','Microsoft.VisualBasic.Core.dll'
-)) { [void]$engineExcluded.Add($name) }
-
-$engineFiles = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
-foreach ($name in $allRootFiles) {
-    if (!$engineExcluded.Contains($name)) { [void]$engineFiles.Add($name) }
-}
-
-foreach ($app in 'CommShare','HwCommShare.Independent','HmsDiscovery') {
-    Write-FilteredDeps $bundleDepsRaw (Join-Path $OutputDirectory "$app.deps.json") $allRootFiles $true
-}
-Write-FilteredDeps $bundleDepsRaw (Join-Path $OutputDirectory 'WindowsSharingRuntime.deps.json') $engineFiles $false
+$engineFiles = @(Get-ChildItem -LiteralPath $OutputDirectory -File | Where-Object {
+    $_.Extension -in '.dll','.exe','.json' -and $_.Name -notin
+        'HwCommShare.Independent.exe','HwCommShare.Independent.deps.json','HwCommShare.Independent.runtimeconfig.json'
+} | Select-Object -ExpandProperty Name)
+Publish-CommShareProject 'src/Desktop/CommShare.csproj'
+# AppHostDotNetSearch is applied at publish time, including for the pairing apphost.
+Publish-CommShareProject 'src/Pairing/HwCommShare.Independent.csproj'
 
 $rows = foreach ($file in (Get-ChildItem -LiteralPath $OutputDirectory -File | Where-Object { $_.Extension -in '.dll','.exe','.json' -and $engineFiles.Contains($_.Name) } | Sort-Object Name)) {
     if ($file.Name -notmatch '\A[\w.\-]+\z') { throw 'Unexpected package file name.' }

@@ -4,9 +4,41 @@
 </h1>
 
 <p align="center">
-  <strong>Introducing HiSuite, with more ways to connect your Huawei devices.</strong><br>
-  Share files with a nearby Huawei phone and use its mobile data on Windows without turning on a hotspot.
+  <strong>Introducing HiSuite, with more ways to connect your Huawei devices.</strong>
 </p>
+
+<table align="center">
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="HuaweiShare/src/share/CleanShare.ShareMenu/assets/ShareLogo.png" width="36" alt=""><br>
+      <strong>HuaweiShare</strong><br>
+      Share files, folders and text between your PC and a nearby Huawei phone.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="CommShare/src/Desktop/Assets/Firmware/communicationshare.png" width="36" alt=""><br>
+      <strong>CommShare</strong><br>
+      Use your phone’s mobile data without a hotspot. Switch back to Wi-Fi when it’s available.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/send-dark.png">
+        <img src="docs/images/send-light.png" width="268" alt="HuaweiShare ready to send two files to a nearby phone">
+      </picture><br>
+      <a href="HuaweiShare/README.en.md">Send and receive files</a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
+        <img src="docs/images/panel-light.png" width="268" alt="CommShare using the phone’s mobile data">
+      </picture><br>
+      <a href="CommShare/README.en.md">Connect to mobile data</a>
+    </td>
+  </tr>
+</table>
+
+<p align="center"><sub>One installer, two independent tray apps. Screens show a sample device.</sub></p>
 
 <p align="center">
   <a href="https://github.com/flypigJ/HiSuite/releases/latest/download/HiSuite-Setup.exe"><img src="docs/images/download.svg" alt="Download HiSuite-Setup.exe for Windows x64" width="202" height="44"></a><br>
@@ -20,22 +52,6 @@
   This independent project is still experimental. Please <a href="https://github.com/flypigJ/HiSuite/issues/new">report an issue</a> or <a href="https://github.com/flypigJ/HiSuite/compare">open a pull request</a> if you run into compatibility problems.
 </p>
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/send-dark.png">
-    <img src="docs/images/send-light.png" width="268" hspace="8" vspace="4" alt="HuaweiShare ready to send two files to a nearby phone">
-  </picture>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
-    <img src="docs/images/panel-light.png" width="268" hspace="8" vspace="4" alt="CommShare using the phone’s mobile data">
-  </picture>
-</p>
-
-<p align="center">
-  <a href="HuaweiShare/README.en.md">HuaweiShare</a> · <a href="CommShare/README.en.md">CommShare</a><br>
-  <sub>One installer, two tray apps. Launch either one as needed. Screens show a sample device.</sub>
-</p>
-
 ## Before you start
 
 Use an x64 PC with Bluetooth and Wi-Fi Direct running Windows 10 (version 2004 or later) or Windows 11. Enable Bluetooth and Wi-Fi on both devices. CommShare also requires a phone that supports communication sharing and runs HarmonyOS 5 or later.
@@ -44,9 +60,11 @@ Use an x64 PC with Bluetooth and Wi-Fi Direct running Windows 10 (version 2004 o
 
 ## Install or upgrade
 
-1. Download [HiSuite-Setup.exe](https://github.com/flypigJ/HiSuite/releases/latest/download/HiSuite-Setup.exe), run it and approve the administrator prompt. The installer includes both apps and the .NET runtime.
-2. Click **安装** (Install). By default, you can open **华为分享** or **通信共享** from the Start menu. The install folder is `%ProgramFiles%\HiSuiteLocal`.
-3. To upgrade from CommShare 1.2 or earlier, turn off the old app’s login option and exit it from the tray. Download 1.3 manually once. Earlier builds use the old repository URL and cannot follow the redirect. You may need to pair again.
+1. Download [HiSuite-Setup.exe](https://github.com/flypigJ/HiSuite/releases/latest/download/HiSuite-Setup.exe), run it and approve the administrator prompt. The installer uses WPF built into Windows. No WinUI installation is required.
+2. Click **安装** (Install). If the [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/download/dotnet/10.0) is missing, choose **下载并安装** (Download and install) or **取消** (Cancel). After confirmation, HiSuite downloads the installer from Microsoft, verifies it and opens the setup wizard. Finish the wizard to resume installation.
+3. By default, you can open **华为分享** or **通信共享** from the Start menu. The install folder is `%ProgramFiles%\HiSuiteLocal`.
+
+To upgrade from CommShare 1.2 or earlier, turn off the old app’s login option and exit it from the tray. Download 1.3 manually once. Earlier builds use the old repository URL and cannot follow the redirect. You may need to pair again.
 
 From 1.3 onward both apps check GitHub for stable releases. Right-click either tray icon, select **检查更新** (Check for updates) and click **查看发布页** (View release). Finish transfers, quit both apps and run the new installer to update them together.
 

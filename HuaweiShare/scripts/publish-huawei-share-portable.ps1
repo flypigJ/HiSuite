@@ -29,8 +29,8 @@ try {
     $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
     $env:ArtifactsPath = Join-Path $work 'obj'
     foreach ($proj in 'src\share\ShareHmsDiscovery\ShareHmsDiscovery.csproj', 'src\share\CleanShare.LiveProbe\CleanShare.LiveProbe.csproj', 'src\share\CleanShare.Desktop\CleanShare.Desktop.csproj') {
-        $options = @('-m:1','-c','Release','-r','win-x64','--self-contained','true','-o',$stage,'-v:q',
-            '-p:UseSharedCompilation=false','-p:DebugType=none','-p:DebugSymbols=false','-p:SatelliteResourceLanguages=zh-Hans')
+        $options = @('-m:1','-c','Release','-r','win-x64','--self-contained','false','-o',$stage,'-v:q',
+            '-p:UseAppHost=true','-p:UseSharedCompilation=false','-p:DebugType=none','-p:DebugSymbols=false')
         & $dotnet publish (Join-Path $root $proj) @options
         if ($LASTEXITCODE -ne 0) { throw "Failed to publish $proj" }
     }

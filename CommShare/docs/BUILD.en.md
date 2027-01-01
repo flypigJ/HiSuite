@@ -15,7 +15,9 @@ $wintun = 'C:\deps\wintun\bin\amd64\wintun.dll'
 
 The resulting file is `out\single-file\CommShare-Local.exe`. The script checks the SHA-256 of the DLL and accepts only the AMD64 build from the official archive. For subsequent builds, pass a new directory such as `-OutputDirectory .\out\build-2` to keep the previous output.
 
-[Publish-SingleFile.ps1](../tools/Publish-SingleFile.ps1) calls [Publish.ps1](../tools/Publish.ps1) to produce a self-contained folder. It then uses the .NET Framework compiler included with Windows to embed each distinct file once in the [launcher](../src/Launcher/Program.cs). The launcher uses Windows LZMS, verifies each file's length and SHA-256, and repairs only missing or damaged files. A regular double-click signals a running tray instance directly.
+Both builds use the machine-wide [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/download/dotnet/10.0). Install it before running the application or the single-file tests. The package excludes `dotnet.exe`, the .NET runtime and WinUI.
+
+[Publish-SingleFile.ps1](../tools/Publish-SingleFile.ps1) calls [Publish.ps1](../tools/Publish.ps1) to publish the application and its dependencies. It then uses the .NET Framework compiler included with Windows to embed each distinct file once in the [launcher](../src/Launcher/Program.cs). The launcher uses Windows LZMS, verifies each file's length and SHA-256, and repairs only missing or damaged files. A regular double-click signals a running tray instance directly.
 
 For debugging, you can build just the folder. Keep everything in `out\CommShare-win-x64` together and run `CommShare.exe` from there.
 
