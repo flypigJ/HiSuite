@@ -14,9 +14,11 @@ internal sealed class ShellIndicator : IDisposable
 {
     private readonly System.Windows.Forms.Timer refresh = new() { Interval = 250 };
     private readonly System.Windows.Forms.Timer appearance = new() { Interval = 30 };
-    private (Rectangle Bounds, nint Tray) target;
+    private (Rectangle ClientBounds, nint Tray) target;
+    private (nint Tray, Point Origin) lastPlacement;
+    private Rectangle renderedBounds;
     private bool sampling;
-    private long fastUntil, nextSample;
+    private long fastUntil, nextSample, popupReadyAt;
     private Point lastCursor;
     private readonly Func<nint> findTray;
     private readonly Func<nint, Rectangle> findNetwork;
@@ -31,7 +33,8 @@ internal sealed class ShellIndicator : IDisposable
     private SignalFrame rendered;
 
     internal bool Visible { get; private set; }
-    internal Rectangle Bounds { get; private set; }
+    internal Rectangle Bounds => Visible && GetWindowRect(handle, out var bounds)
+        ? Rectangle.FromLTRB(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom) : Rectangle.Empty;
 
     internal ShellIndicator() : this(() => ShellLayout.FindWindow("Shell_TrayWnd", null), ShellLayout.FindNetwork) { }
 
@@ -92,27 +95,40 @@ internal sealed class ShellIndicator : IDisposable
         try
         {
             nint tray = findTray();
-            var area = tray == 0 ? Rectangle.Empty : await Task.Run(() => findNetwork(tray));
-            if (disposed || !frame.ShowOnTaskbar) return;
-            if (tray == 0 || findTray() != tray)
+            if (!TryClientOrigin(tray, out var origin))
             {
                 transientEmptyCount = 0;
                 HideWindow();
                 HideAndDestroy();
                 return;
             }
-            if (!area.IsEmpty)
+            if (target.Tray != 0 && target.Tray != tray) HideWindow();
+            var area = await Task.Run(() => findNetwork(tray));
+            if (disposed || !frame.ShowOnTaskbar) return;
+            // The accessibility bounds are in screen coordinates. An in-flight
+            // result from a sliding taskbar cannot establish a new client anchor.
+            if (findTray() != tray)
             {
                 transientEmptyCount = 0;
-                if (!ShellLayout.Hit(area, tray)) { HideWindow(); return; }
-                target = (IconBounds(area), tray);
+                HideWindow();
+                HideAndDestroy();
+                return;
+            }
+            if (!TryClientOrigin(tray, out var currentOrigin) || currentOrigin != origin)
+                return;
+            if (!area.IsEmpty && ShellLayout.Hit(area, tray))
+            {
+                transientEmptyCount = 0;
+                var clientBounds = IconBounds(area);
+                clientBounds.Offset(-origin.X, -origin.Y);
+                target = (clientBounds, tray);
                 appearance.Start();
                 RefreshAppearance();
                 return;
             }
             // Ride through brief single-frame XAML hover/state animations without blinking,
             // while hiding immediately if another window covers the taskbar.
-            if (Visible && !Bounds.IsEmpty && transientEmptyCount < 3 && ShellLayout.Hit(Bounds, tray))
+            if (target.Tray == tray && transientEmptyCount < 3)
             {
                 transientEmptyCount++;
                 RefreshAppearance();
@@ -140,8 +156,19 @@ internal sealed class ShellIndicator : IDisposable
     private async void RefreshAppearance()
     {
         if (sampling || disposed || !frame.ShowOnTaskbar || target.Tray == 0) return;
-        var (area, tray) = target;
+        var location = target;
+        var (clientBounds, tray) = location;
+        if (!TryClientOrigin(tray, out var origin)) { HideWindow(); return; }
+        var area = clientBounds;
+        area.Offset(origin);
         long now = Environment.TickCount64;
+        if (lastPlacement != (tray, origin))
+        {
+            lastPlacement = (tray, origin);
+            popupReadyAt = now + 90;
+            if (popupFallback) HideOverlay();
+        }
+        if (!ShellLayout.Hit(area, tray)) { HideOverlay(); return; }
         var cursor = Cursor.Position;
         if (cursor != lastCursor)
         {
@@ -149,21 +176,22 @@ internal sealed class ShellIndicator : IDisposable
             if (group.Contains(cursor) || group.Contains(lastCursor)) fastUntil = now + 300;
             lastCursor = cursor;
         }
-        if (now < nextSample && now >= fastUntil && Visible && Bounds == area && frame == rendered) return;
+        if (now < nextSample && now >= fastUntil && Visible &&
+            renderedBounds == (popupFallback ? area : clientBounds) && frame == rendered) return;
         sampling = true;
         try
         {
-            if (!ShellLayout.Hit(area, tray)) { HideWindow(); return; }
             var sampled = await Task.Run(() => ReadBackground(area));
-            if (disposed || (area, tray) != target || !frame.ShowOnTaskbar) return;
-            if (!ShellLayout.Hit(area, tray)) { HideWindow(); return; }
+            if (disposed || location != target || !frame.ShowOnTaskbar ||
+                !TryClientOrigin(tray, out var currentOrigin) || currentOrigin != origin) return;
+            if (!ShellLayout.Hit(area, tray)) { HideOverlay(); return; }
             nextSample = now + 90;
             if (background != sampled) fastUntil = now + 300;
-            Present(area, tray, sampled);
+            Present(clientBounds, area, tray, sampled);
         }
         catch (Exception ex) when (ex is ExternalException or InvalidOperationException or ArgumentException)
         {
-            if (!disposed) HideWindow();
+            if (!disposed && location == target) HideOverlay();
         }
         finally { sampling = false; }
     }
@@ -177,19 +205,22 @@ internal sealed class ShellIndicator : IDisposable
         return (strip.GetPixel(0, 0), strip.GetPixel(0, strip.Height - 1));
     }
 
-    private void Present(Rectangle area, nint tray, (Color Top, Color Bottom) sampled)
+    private static bool TryClientOrigin(nint tray, out Point origin)
     {
-        bool needRepaint = Bounds != area || !Visible || frame != rendered || background != sampled;
-        background = sampled;
-        Point clientPt = new(area.X, area.Y);
-        if (!ScreenToClient(tray, ref clientPt)) { HideWindow(); return; }
+        origin = Point.Empty;
+        return tray != 0 && ClientToScreen(tray, ref origin);
+    }
 
+    private void Present(Rectangle clientBounds, Rectangle area, nint tray, (Color Top, Color Bottom) sampled)
+    {
+        bool replaced = false;
         if (handle == 0 || popupFallback || parentTray != tray || !IsWindow(handle))
         {
-            if (TryEnsureChild(tray, clientPt, area.Size))
-                needRepaint = true;
+            if (TryEnsureChild(tray, clientBounds.Location, clientBounds.Size))
+                replaced = true;
             else if (handle == 0 || !IsWindow(handle))
             {
+                if (Environment.TickCount64 < popupReadyAt) return;
                 HideAndDestroy();
                 // WS_POPUP fallback when CommShare started while taskbar was already in Band 6;
                 // upgrades to WS_CHILD automatically on the first tick after Band returns to 1.
@@ -198,12 +229,16 @@ internal sealed class ShellIndicator : IDisposable
                 if (handle == 0) { Visible = false; return; }
                 parentTray = 0;
                 popupFallback = true;
-                needRepaint = true;
+                replaced = true;
             }
         }
 
-        if (!needRepaint) return;
-        Point dst = popupFallback ? area.Location : clientPt;
+        // A top-level fallback cannot follow the taskbar. Wait for the
+        // animation to settle before showing it at a screen position.
+        if (popupFallback && Environment.TickCount64 < popupReadyAt) return;
+        var destination = popupFallback ? area : clientBounds;
+        if (!replaced && Visible && renderedBounds == destination && frame == rendered && background == sampled) return;
+        background = sampled;
         using var surface = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppPArgb);
         using (var g = Graphics.FromImage(surface))
         {
@@ -217,20 +252,28 @@ internal sealed class ShellIndicator : IDisposable
             SignalArtwork.Draw(g, new Rectangle(Point.Empty, area.Size), light ? Color.Black : Color.White,
                 frame.Bars, frame.Radio, frame.ShowOnTaskbar, frame.Activity, taskbar: true);
         }
-        if (!LayeredBitmap.Present(handle, surface, dst)) { HideWindow(); return; }
+        // UpdateLayeredWindow takes a screen destination. Leave it unchanged
+        // here and position a child exactly once, in its parent's coordinates.
+        if (!LayeredBitmap.Present(handle, surface, null)) { HideOverlay(); return; }
         rendered = frame;
 
-        Bounds = area;
-        Visible = SetWindowPos(handle, popupFallback ? -1 : 0, dst.X, dst.Y, area.Width, area.Height, 0x0050);
-        if (!Visible) HideWindow();
+        renderedBounds = destination;
+        if (SetWindowPos(handle, popupFallback ? -1 : 0, destination.X, destination.Y,
+            destination.Width, destination.Height, 0x0050)) Visible = true;
+        else HideOverlay();
     }
 
     private void HideWindow()
     {
         appearance.Stop();
         target = default;
+        HideOverlay();
+    }
+
+    private void HideOverlay()
+    {
+        if (Visible && handle != 0 && IsWindow(handle)) ShowWindow(handle, 0);
         Visible = false;
-        if (handle != 0 && IsWindow(handle)) ShowWindow(handle, 0);
     }
 
     private void HideAndDestroy()
@@ -254,6 +297,8 @@ internal sealed class ShellIndicator : IDisposable
         appearance.Dispose();
     }
 
+    [StructLayout(LayoutKind.Sequential)] private struct NativeRect { public int Left, Top, Right, Bottom; }
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern nint CreateWindowExW(int exStyle, string cls, string title, int style,
         int x, int y, int w, int h, nint parent, nint menu, nint instance, nint param);
@@ -262,5 +307,6 @@ internal sealed class ShellIndicator : IDisposable
     [DllImport("user32.dll")] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int w, int h, int flags);
     [DllImport("user32.dll")] private static extern bool ShowWindow(nint hwnd, int cmdShow);
     [DllImport("user32.dll")] private static extern bool IsWindow(nint hwnd);
-    [DllImport("user32.dll")] private static extern bool ScreenToClient(nint hwnd, ref Point pt);
+    [DllImport("user32.dll")] private static extern bool ClientToScreen(nint hwnd, ref Point pt);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(nint hwnd, out NativeRect bounds);
 }
