@@ -66,6 +66,16 @@ Use an x64 PC with Bluetooth and Wi-Fi Direct running Windows 10 (version 2004 o
 
 To upgrade from CommShare 1.2 or earlier, turn off the old app’s login option and exit it from the tray. Download 1.3 manually once. Earlier builds use the old repository URL and cannot follow the redirect. You may need to pair again.
 
+<details>
+<summary>Preview the installer and the optional .NET download</summary>
+
+<p align="center">
+  <img src="docs/images/setup.png" width="500" alt="HiSuite installer with Start menu shortcuts enabled"><br>
+  <img src="docs/images/setup-runtime.png" width="500" alt="Download and install the .NET Desktop Runtime or cancel">
+</p>
+
+</details>
+
 From 1.3 onward both apps check GitHub for stable releases. Right-click either tray icon, select **检查更新** (Check for updates) and click **查看发布页** (View release). Finish transfers, quit both apps and run the new installer to update them together.
 
 To uninstall, first turn off any login and File Explorer shortcuts you enabled. Quit both apps and remove **HiSuite** in Windows Settings. Your files and preferences are retained.

@@ -63,7 +63,14 @@ try {
             Move-Item -LiteralPath $item -Destination (Join-Path $work ('previous-' + $previousItem.Name))
         }
     }
-    [IO.Directory]::Move($stage, $base)
+    # Windows may still hold the just-tested apphost as the self-test exits.
+    for ($attempt = 0; ; $attempt++) {
+        try { [IO.Directory]::Move($stage, $base); break }
+        catch [UnauthorizedAccessException], [IO.IOException] {
+            if ($attempt -ge 5 -or (Test-Path -LiteralPath $base) -or !(Test-Path -LiteralPath $stage)) { throw }
+            Start-Sleep -Milliseconds 400
+        }
+    }
     [IO.File]::Move("$stage.zip", $zip)
     Write-Output "PORTABLE_DIR=$base"
     Write-Output "PORTABLE_ZIP=$zip"

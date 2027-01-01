@@ -87,7 +87,7 @@ finally { $stream.Dispose() }
 
 # Exercise the embedded unpacker without running the elevated application.
 $stub = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($launcher))
-$stub.GetType('HiSuite.Package', $true).GetMethod('Verify').Invoke($null, @($bundle))
+$stub.GetType('HiSuite.Package', $true).GetMethod('Verify').Invoke($null, [string[]]@($bundle))
 [void][IO.Directory]::CreateDirectory($destination)
 [IO.File]::Copy($bundle, $setup)
 Get-FileHash -LiteralPath $setup
