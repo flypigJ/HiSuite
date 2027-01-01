@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <WindowsSdkPackageVersion>10.0.19041.57</WindowsSdkPackageVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>1.2</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <ApplicationIcon>Assets/communicationshare.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+    <Product>CommShare</Product>
+    <Description>Windows 手机通信共享</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../common/WifiConnectivity.cs" />
+    <ProjectReference Include="../../src/account/HmsDiscovery/HmsDiscovery.csproj" />
+    <EmbeddedResource Include="Assets/communicationshare.ico" />
+    <EmbeddedResource Include="Assets/*.png" />
+    <ProjectReference Include="../Pairing/HwCommShare.Independent.csproj" />
+    <ProjectReference Include="../RawIp/CommShare.RawIp.csproj" />
+  </ItemGroup>
+</Project>

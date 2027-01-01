@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../common/NativeWlanReadOnly.cs" />
+    <Compile Include="../common/Ipv4Adapter.cs" />
+  </ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="WindowsSharingRuntime" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="CommShare.Checks" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="CommShare" /></ItemGroup>
+</Project>

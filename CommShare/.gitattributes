@@ -1,0 +1,7 @@
+* text=auto
+*.ico binary
+*.png binary
+src/Desktop/Assets/Firmware/*.svg -text
+*.ps1 text eol=crlf
+# Preserve upstream notices verbatim, including their line endings and spacing.
+notices/* -text -whitespace

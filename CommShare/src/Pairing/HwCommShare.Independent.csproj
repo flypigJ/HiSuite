@@ -1,0 +1,68 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../common/NativeWlanReadOnly.cs" />
+    <Compile Include="../common/Ipv4Adapter.cs" />
+    <Compile Include="../Identity/IndependentIdentityStore.cs" Link="IndependentIdentityStore.cs" />
+    <Compile Include="../Identity/IndependentBindingStore.cs" Link="IndependentBindingStore.cs" />
+    <Compile Include="../Identity/PinInput.cs" Link="PinInput.cs" />
+    <Compile Include="../Identity/WindowsDeviceInfo.cs" Link="WindowsDeviceInfo.cs" />
+    <Compile Include="../Identity/ProductStorage.cs" Link="ProductStorage.cs" />
+    <Compile Include="../Identity/SameAccountTrustStore.cs" Link="SameAccountTrustStore.cs" />
+    <Compile Include="../Identity/RfcommChannelCache.cs" Link="RfcommChannelCache.cs" />
+    <Compile Include="../Identity/MemoryTrimmer.cs" Link="MemoryTrimmer.cs" />
+    <Compile Include="../Transport/SoftBusFrames.cs" Link="SoftBusFrames.cs" />
+    <Compile Include="../Transport/WindowsRfcommTransport.cs" Link="WindowsRfcommTransport.cs" />
+    <Compile Include="../Transport/BrControl.cs" Link="BrControl.cs" />
+    <Compile Include="../Transport/BrP2pControl.cs" Link="BrP2pControl.cs" />
+    <Compile Include="../Protocol/DeviceManagerProtocol.cs" Link="DeviceManagerProtocol.cs" />
+    <Compile Include="../Protocol/ProxyControl.cs" Link="ProxyControl.cs" />
+    <Compile Include="../Transport/AuthConversation.cs" Link="AuthConversation.cs" />
+    <Compile Include="../Transport/SoftBusSessionCipher.cs" Link="SoftBusSessionCipher.cs" />
+    <Compile Include="../Transport/LocalP2pServiceProfile.cs" Link="LocalP2pServiceProfile.cs" />
+    <Compile Include="../Transport/BrNodeInfoCodec.cs" Link="BrNodeInfoCodec.cs" />
+    <Compile Include="../Transport/IApplicationByteSession.cs" Link="IApplicationByteSession.cs" />
+    <Compile Include="../Transport/BrProxyApplicationService.cs" Link="BrProxyApplicationService.cs" />
+    <Compile Include="../Transport/BrSessionInbox.cs" Link="BrSessionInbox.cs" />
+    <Compile Include="../Transport/SessionProbe.cs" Link="SessionProbe.cs" />
+    <Compile Include="../Transport/PairedSharingSession.cs" Link="PairedSharingSession.cs" />
+    <Compile Include="../Transport/MobileHandshake.cs" Link="MobileHandshake.cs" />
+    <Compile Include="../Transport/SharedModemRuntime.cs" Link="SharedModemRuntime.cs" />
+    <Compile Include="../Transport/PrivilegedP2pRouteBroker.cs" Link="PrivilegedP2pRouteBroker.cs" />
+    <Compile Include="../Transport/WindowsNetworkCommand.cs" Link="WindowsNetworkCommand.cs" />
+    <Compile Include="../Transport/OwnedP2pInternetLease.cs" Link="OwnedP2pInternetLease.cs" />
+    <Compile Include="../Transport/OwnedP2pRouteLease.cs" Link="OwnedP2pRouteLease.cs" />
+    <Compile Include="../Transport/PhoneConnectivityProbe.cs" Link="PhoneConnectivityProbe.cs" />
+    <Compile Include="../Transport/PeerRouteConfiguration.cs" Link="PeerRouteConfiguration.cs" />
+    <Compile Include="../Transport/ModemControlState.cs" Link="ModemControlState.cs" />
+    <Compile Include="../Transport/NetworkControl.cs" Link="NetworkControl.cs" />
+    <Compile Include="../Transport/TcpDirectDataCodec.cs" Link="TcpDirectDataCodec.cs" />
+    <Compile Include="../Transport/DirectByteSession.cs" Link="DirectByteSession.cs" />
+    <Compile Include="../Transport/TcpDirectBusinessService.cs" Link="TcpDirectBusinessService.cs" />
+    <Compile Include="../Transport/TcpDirectProtocol.cs" Link="TcpDirectProtocol.cs" />
+    <Compile Include="../Transport/TcpDirectChannelProbe.cs" Link="TcpDirectChannelProbe.cs" />
+    <Compile Include="../Transport/AuthenticatedSessionContext.cs" Link="AuthenticatedSessionContext.cs" />
+    <Compile Include="../Transport/OwnedP2pLinkLease.cs" Link="OwnedP2pLinkLease.cs" />
+    <Compile Include="../Transport/P2pAuthenticatedChannel.cs" Link="P2pAuthenticatedChannel.cs" />
+    <Compile Include="../Transport/P2pAuthJson.cs" Link="P2pAuthJson.cs" />
+    <Compile Include="../Transport/P2pTcpAuthenticationClient.cs" Link="P2pTcpAuthenticationClient.cs" />
+    <Compile Include="../Transport/P2pAuthRole.cs" Link="P2pAuthRole.cs" />
+    <Compile Include="../Transport/P2pTcpAuthenticationServer.cs" Link="P2pTcpAuthenticationServer.cs" />
+    <Compile Include="../Transport/WifiDirectGoCodec.cs" Link="WifiDirectGoCodec.cs" />
+    <Compile Include="../Transport/WifiDirectNegotiation.cs" Link="WifiDirectNegotiation.cs" />
+    <Compile Include="../Transport/WifiDirectInterfaceProbe.cs" Link="WifiDirectInterfaceProbe.cs" />
+    <Compile Include="../Transport/DataCallSetup.cs" Link="DataCallSetup.cs" />
+    <Compile Include="../Transport/NetworkActivation.cs" Link="NetworkActivation.cs" />
+    <Compile Include="../Transport/RilEnvelope.cs" Link="RilEnvelope.cs" />
+    <Compile Include="../Transport/RilInitialization.cs" Link="RilInitialization.cs" />
+    <Compile Include="../Transport/CapabilityNegotiation.cs" Link="CapabilityNegotiation.cs" />
+    <Compile Include="../Protocol/AuthenticatedProxyProtocol.cs" Link="AuthenticatedProxyProtocol.cs" />
+    <ProjectReference Include="../Crypto/CryptoCandidate.csproj" />
+  </ItemGroup>
+</Project>

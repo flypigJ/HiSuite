@@ -1,0 +1,59 @@
+Huawei communication sharing tray icon
+Source in the MateBook 320 and handset 207 system images:
+/system/etc/boosternet/communicationshare.png
+SHA-256: c7e40c19ded36ef71ef426478150e9dc254e7fecfd7008e32911fa39462f3e42
+The same 128 x 128 PNG appears in both images. The Windows ICO scales
+the mark uniformly to about four fifths of the tile width, preserving the
+original rounded alpha outline. The firmware PNG remains unchanged.
+
+Huawei MateBook SceneBoard network indicator
+Source: /system/app/SceneBoard/SceneBoard.hap in the MateBook 320 system image
+SHA-256 of HAP: 21b54a3ae90375ccfdecbd3efc988c4a8249a6db3fdec275e5fa51a004bac6a8
+Entries in resources/base/media/:
+  ic_statusbar_signal_{0,1,2,3,4,5}_lang.svg
+  ic_statusbar_signal_type_{2g,3g,4g,5g}_lang.svg
+  ic_statusbar_signal_{up_down_none,up,down,up_down}.svg
+  collect_ic_public_exit.svg (tray menu Exit, SHA-256
+  f8e653f38e25f247bafb1e758090af85c65aeff6cd3899f6693d8f26d4c2e72a)
+src/Desktop/Assets/Firmware contains the source files unchanged.
+tools/package_status_icons.py packages the ICO and the exit.png and
+signal-layers.png alpha masks. The panel and Windows network slot use the
+MateBook bars and activity arrows, with the handset symbols below.
+
+Huawei handset status-bar network labels
+Source: LEM 207.0.0.111(SP10) system image, default left-to-right symbols
+/system/app/SceneBoard/SceneBoard.hap
+SHA-256: 640e42782e20ee41fedf9fa24af33512a12f6a9315898aaffeed9a26563d78b4
+/system/app/SystemResources/SystemResources.hap
+SHA-256: 780b30b86ec2d3fd94ba9e1da3afe9d813eb283848e44fde4108b9682cfab1a0
+/system/fonts/HMSymbolVF.ttf
+SHA-256: ba3479903cef82ccae3fce8eb989e3299754ff0f1aba16e21dcbc1df5632cdd1
+  statusbar_signal_left_top_2G  125836493  U+F115C
+  statusbar_signal_left_top_3G  125836492  U+F115D
+  statusbar_signal_left_top_4G  125836491  U+F115E
+  statusbar_signal_left_top_5A  125836489  U+F1160
+  communicationsharing         125832013  U+F0273
+tools/package_cellular_labels.cjs renders these four complete symbols into
+cellular-labels.png and the standalone notification mark into
+communicationsharing.png. The latter is tinted for the Windows shell
+theme. The font is not included. The handset has distinct
+5G and 5A symbols. CommShare displays 5A for 5G readings and by default
+when the PC uses the phone without a reported radio type. The display
+default is never stored as an observed network technology.
+
+Huawei handset SceneBoard status-bar artwork
+Source: HBN-AL00 207.0.0.111(SP10)(C00E111R5P2), SceneBoard.hap
+SHA-256 of HAP: d59090bbad8a5fa213f1b71afffcc51adb6c3d29fedf2588332dff64fa993e25
+Entries: resources/phone/media/ic_statusbar_signal_{no,1,2,3,4,full}.svg
+The six SVGs in src/Desktop/Assets are byte-identical to the handset resources.
+Windows ICO variants use the source bar alpha masks resized and positioned to
+match the supplied handset status-bar screenshot. The optional radio-generation
+label is rendered using Windows Segoe UI Bold. Light and dark variants use the
+same alpha geometry. Origin does not establish
+a license for commercial redistribution.
+
+The legacy ICO variants reduce outer padding and raise inactive-bar opacity.
+The executable and notification area both use communicationshare.ico.
+The popup phone glyph is rasterized from SceneBoard resources/base/media/ic_public_devices_phone_filled.svg.
+The computer glyph is rasterized from the OpenHarmony device_manager display app's
+entry/src/main/resources/base/media/ic_device_matebook.svg. Tint is applied by CommShare.

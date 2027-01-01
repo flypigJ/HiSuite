@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>HuaweiShare</AssemblyName>
+    <RootNamespace>CleanShare.Desktop</RootNamespace>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <WindowsSdkPackageVersion>10.0.19041.57</WindowsSdkPackageVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\CleanShare.ShareMenu\assets\Share.ico</ApplicationIcon>
+    <Version>1.1.0-preview.1</Version>
+    <Product>HuaweiShare Independent</Product>
+    <Description>华为分享 · 附近分享</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets/*.png" />
+    <EmbeddedResource Include="Assets/Share/*.png" />
+    <EmbeddedResource Include="..\CleanShare.ShareMenu\assets\Share.ico" LogicalName="CleanShare.Desktop.Assets.Share.ico" />
+    <ProjectReference Include="..\CleanShare\CleanShare.csproj" />
+    <ProjectReference Include="..\ShareHmsDiscovery\ShareHmsDiscovery.csproj" />
+    <ProjectReference Include="..\CleanShare.LiveProbe\CleanShare.LiveProbe.csproj" />
+  </ItemGroup>
+</Project>

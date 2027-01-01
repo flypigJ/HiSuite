@@ -1,0 +1,21 @@
+<Solution>
+  <Folder Name="/CommShare/">
+    <Project Path="CommShare/src/account/HmsDiscovery/HmsDiscovery.csproj" />
+    <Project Path="CommShare/src/Crypto/CryptoCandidate.csproj" />
+    <Project Path="CommShare/src/Desktop/CommShare.csproj" />
+    <Project Path="CommShare/src/Engine/WindowsSharingRuntime.csproj" />
+    <Project Path="CommShare/src/Pairing/HwCommShare.Independent.csproj" />
+    <Project Path="CommShare/src/RawIp/CommShare.RawIp.csproj" />
+    <Project Path="CommShare/tests/Connection/ConnectionChecks.csproj" />
+    <Project Path="CommShare/tests/PairedLink/PairedLink.csproj" />
+    <Project Path="CommShare/tests/Popup/PopupChecks.csproj" />
+    <Project Path="CommShare/tests/RawIp/CommShare.Checks.csproj" />
+  </Folder>
+  <Folder Name="/HuaweiShare/">
+    <Project Path="HuaweiShare/src/share/ShareHmsDiscovery/ShareHmsDiscovery.csproj" />
+    <Project Path="HuaweiShare/src/share/CleanShare/CleanShare.csproj" />
+    <Project Path="HuaweiShare/src/share/CleanShare.Desktop/CleanShare.Desktop.csproj" />
+    <Project Path="HuaweiShare/src/share/CleanShare.LiveProbe/CleanShare.LiveProbe.csproj" />
+    <Project Path="HuaweiShare/src/share/CleanShare.Tests/CleanShare.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,500 @@
+using System.Diagnostics;
+using NearbyShare;
+using CleanShare.LiveProbe;
+using Microsoft.Win32;
+using HmsDiscovery;
+
+namespace CleanShare.Desktop;
+
+internal sealed class ShareTrayContext : ApplicationContext
+{
+    private readonly ShareSettings settings;
+    private readonly TransferHistory history;
+    private readonly System.Windows.Forms.Timer channelTimer = new() { Interval = 4000 };
+    private readonly HashSet<string> automatic = [];
+    private string? currentApproval;
+    private Task<bool>? pendingConsent;
+    private bool receiverPaused, receiverReady, receiverLinkActive;
+    private readonly NotifyIcon trayIcon;
+    private readonly TrayMenu menu;
+    private string receiverStatus = "正在准备附近接收…";
+    private readonly ReceiverEngineClient engine;
+    private readonly NearbyAccountMonitor accounts;
+    private readonly SingleInstanceBridge commandBridge;
+    private readonly SynchronizationContext uiContext;
+
+    private IncomingToastForm? toastForm;
+    private ShareSendForm? sendForm;
+    private Icon? currentIcon;
+    private bool exiting;
+
+    public ShareTrayContext(string[] initialSharePaths, bool openSendWindowOnStart)
+    {
+        uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+        settings = ShareSettings.Load();
+        settings.StartWithWindows = ShareSettings.IsStartupRegistered();
+        history = new TransferHistory(Path.Combine(Path.GetDirectoryName(ShareSettings.DefaultPath)!, "transfers.bin"));
+        channelTimer.Tick += (_, _) => UpdateChannelAvailability();
+        System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += OnAddressChanged;
+
+        menu = new TrayMenu();
+        menu.OpenPanel.Click += (_, _) => ShowSendWindow();
+        menu.Nearby.Click += (_, _) => ShowSendWindow(SharePage.Nearby);
+        menu.History.Click += (_, _) => ShowSendWindow(SharePage.History);
+        menu.Settings.Click += (_, _) => { EnsureSendForm().OpenSettings(); ShowSendWindow(); };
+        menu.Paste.Click += (_, _) => { EnsureSendForm().Paste(); ShowSendWindow(); };
+        menu.DirectoryItem.Click += (_, _) =>
+        {
+            try
+            {
+                Directory.CreateDirectory(settings.ReceiveDirectory);
+                Process.Start(new ProcessStartInfo(settings.ReceiveDirectory) { UseShellExecute = true });
+            }
+            catch { EnsureToast().ShowError("无法打开接收目录，请检查文件夹权限。"); }
+        };
+        menu.Opening += (_, _) =>
+        {
+            menu.Receiving.Checked = settings.ReceivingEnabled;
+            menu.AutoAccept.Checked = settings.AutoAcceptTrustedSameAccount;
+            menu.Startup.Checked = settings.StartWithWindows;
+            menu.Receiving.Enabled = !receiverPaused && !receiverLinkActive && currentApproval == null;
+            menu.AutoAccept.Enabled = settings.AutoAcceptTrustedSameAccount ||
+                settings.ReceivingEnabled && accounts?.Ready == true;
+        };
+        menu.Receiving.Click += async (_, _) => await ApplyTraySettingAsync(() => settings.ReceivingEnabled = menu.Receiving.Checked, true);
+        menu.AutoAccept.Click += async (_, _) => await ApplyTraySettingAsync(() => settings.AutoAcceptTrustedSameAccount = menu.AutoAccept.Checked);
+        menu.Startup.Click += async (_, _) => await ApplyTraySettingAsync(() =>
+        {
+            ShareSettings.ApplyStartupRegistration(menu.Startup.Checked, DesktopEntry.Path);
+            settings.StartWithWindows = menu.Startup.Checked;
+        });
+        menu.Quit.Click += async (_, _) => await ExitAsync();
+
+        currentIcon = ShareIcons.Launcher(SystemInformation.SmallIconSize.Width);
+        trayIcon = new NotifyIcon
+        {
+            Icon = currentIcon,
+            Text = "华为分享（独立版）",
+            ContextMenuStrip = menu,
+            Visible = true
+        };
+        trayIcon.MouseClick += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left) return;
+            if (sendForm is { Visible: true }) sendForm.DismissAnimated();
+            else ShowSendWindow(icon: Cursor.Position);
+        };
+        engine = new ReceiverEngineClient(settings, new ReceiverCallbacks
+        {
+            OnStateChanged = (state, msg) => PostUi(() =>
+            {
+                receiverReady = state is "ready" or "busy";
+                receiverLinkActive = state == "linking";
+                channelTimer.Enabled = state == "busy";
+                if (state == "ready")
+                {
+                    UpdateChannelAvailability();
+                    return;
+                }
+                receiverStatus = state switch
+                {
+                    "starting" => "正在准备附近接收…",
+                    "stopped" => settings.DisplayName + (settings.ReceivingEnabled ? " · 附近接收已暂停" : " · 附近接收已关闭"),
+                    _ => msg
+                };
+                if (state == "stopped" && currentApproval != null)
+                {
+                    automatic.Remove(currentApproval);
+                    currentApproval = null;
+                    toastForm?.DismissPending();
+                }
+                UpdateTrayIcon(active: false, transferring: false);
+                sendForm?.UpdateReceiverSubtitle(receiverStatus);
+            }),
+            OnIncomingApprovalAsync = HandleIncomingApprovalAsync,
+            OnProgress = p => PostUi(() =>
+            {
+                UpdateTrayIcon(active: true, transferring: true);
+                EnsureToast().UpdateProgress(p);
+            }),
+            OnCompleted = res => PostUi(() =>
+            {
+                UpdateTrayIcon(active: true, transferring: false);
+                var completed = res with { AutoAccepted = automatic.Remove(res.SessionId) };
+                currentApproval = null;
+                string name = res.Kind == IncomingOfferKind.Text ? "文本" : res.Files.Count switch
+                {
+                    0 => "文件",
+                    1 => Path.GetFileName(res.Files[0].SavedFileName),
+                    _ => $"{Path.GetFileName(res.Files[0].SavedFileName)} 等 {res.Files.Count} 项"
+                };
+                history.Add(new(DateTimeOffset.Now, name, res.SenderOrPeerName, true, TransferResult.Completed, res.OutputDirectory));
+                sendForm?.HistoryChanged();
+                EnsureToast().ShowCompleted(completed);
+            }),
+            OnFailed = (session, msg) => PostUi(() =>
+            {
+                automatic.Remove(session);
+                if (currentApproval == session) currentApproval = null;
+                history.Add(new(DateTimeOffset.Now, "接收文件", "附近设备", true,
+                    msg.Contains("取消") ? TransferResult.Cancelled : TransferResult.Failed));
+                sendForm?.HistoryChanged();
+                UpdateTrayIcon(active: true, transferring: false);
+                EnsureToast().ShowError(msg);
+            })
+        });
+
+        accounts = new NearbyAccountMonitor(() => engine.AccountObserver);
+        accounts.Changed += state => sendForm?.UpdateAccountState(state);
+        engine.PairedPhoneNearby += () => PostUi(() =>
+        {
+            if (settings.ReceivingEnabled && !receiverPaused && IncomingTrustVerifier.HasLocalPhoneLink)
+                _ = accounts.RefreshAsync();
+        });
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SystemEvents.SessionSwitch += OnSessionSwitch;
+
+        commandBridge = new SingleInstanceBridge();
+        commandBridge.StartListening(cmd => PostUi(() =>
+        {
+            if (cmd.Action == "share" && cmd.Paths.Length > 0)
+            {
+                var form = EnsureSendForm();
+                form.AddPaths(cmd.Paths);
+                ShowSendWindow();
+            }
+            else if (cmd.Action == "show")
+            {
+                ShowSendWindow();
+            }
+        }));
+
+        SystemEvents.UserPreferenceChanged += OnSystemThemeChanged;
+
+        if (initialSharePaths.Length > 0)
+        {
+            var form = EnsureSendForm();
+            form.AddPaths(initialSharePaths);
+            ShowSendWindow();
+        }
+        else if (openSendWindowOnStart)
+        {
+            ShowSendWindow();
+        }
+
+        _ = InitializeAsync();
+    }
+
+    private async Task ApplyTraySettingAsync(Action change, bool sync = false)
+    {
+        bool receiving = settings.ReceivingEnabled, automaticBefore = settings.AutoAcceptTrustedSameAccount;
+        bool startup = settings.StartWithWindows;
+        try
+        {
+            change();
+            settings.Save();
+            if (sync) await SyncReceiverAsync();
+        }
+        catch
+        {
+            settings.ReceivingEnabled = receiving;
+            settings.AutoAcceptTrustedSameAccount = automaticBefore;
+            settings.StartWithWindows = startup;
+            try { settings.Save(); } catch { }
+            EnsureToast().ShowError("设置未能应用，请检查接收状态和权限。");
+        }
+    }
+
+    private async Task InitializeAsync()
+    {
+        try
+        {
+            if (exiting) return;
+            await SyncReceiverAsync();
+        }
+        catch
+        {
+            if (exiting) return;
+            receiverStatus = "附近接收不可用，请检查蓝牙和 WLAN。";
+            sendForm?.UpdateReceiverSubtitle(receiverStatus);
+            UpdateTrayIcon(false, false);
+        }
+    }
+
+    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs args)
+    {
+        if (args.Mode is PowerModes.Suspend or PowerModes.Resume)
+            PostUi(() => SetSession(isSuspended: args.Mode == PowerModes.Suspend));
+    }
+
+    private void OnSessionSwitch(object? sender, SessionSwitchEventArgs args)
+    {
+        if (args.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.SessionLogoff
+            or SessionSwitchReason.ConsoleDisconnect or SessionSwitchReason.RemoteDisconnect)
+            PostUi(() => SetSession(isLocked: true));
+        else if (args.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.SessionLogon)
+            PostUi(() => SetSession(isLocked: false));
+    }
+
+    private void SetSession(bool? isLocked = null, bool? isSuspended = null)
+    {
+        accounts.SetSession(isLocked, isSuspended);
+        if (accounts.Blocked)
+        {
+            sendForm?.PauseSession();
+            if (pendingConsent != null) toastForm?.DismissPending();
+        }
+        else if (IncomingTrustVerifier.HasLocalPhoneLink) _ = accounts.RefreshAsync();
+    }
+
+    private void OnAddressChanged(object? sender, EventArgs args) => PostUi(UpdateChannelAvailability);
+
+    private void UpdateChannelAvailability()
+    {
+        if (exiting || !receiverReady || receiverPaused || !settings.ReceivingEnabled)
+        {
+            channelTimer.Stop();
+            return;
+        }
+        bool busy = ShareHotspot.InUse;
+        channelTimer.Enabled = busy;
+        receiverStatus = busy ? ShareHotspot.BusyMessage : settings.DisplayName + " · 附近可接收";
+        sendForm?.UpdateReceiverSubtitle(receiverStatus);
+        UpdateTrayIcon(!busy, false);
+    }
+
+    private async Task SyncReceiverAsync()
+    {
+        if (exiting) return;
+        if (receiverPaused) return;
+        if (receiverLinkActive || currentApproval != null) throw new InvalidOperationException("请先完成接收。");
+        channelTimer.Stop();
+        if (engine.IsRunning || engine.AccountObserver != null) accounts.ReceiverChanging();
+        if (!settings.ReceivingEnabled)
+        {
+            await engine.StopAsync();
+            receiverStatus = settings.DisplayName + " · 附近接收已关闭";
+            UpdateTrayIcon(active: false, transferring: false);
+            sendForm?.UpdateReceiverSubtitle(receiverStatus);
+            return;
+        }
+        await engine.StartInProcessAsync(RadioBackendKind.Auto);
+        if (IncomingTrustVerifier.HasLocalPhoneLink) _ = accounts.RefreshAsync();
+    }
+
+    private async Task RequestIntelBoostAsync()
+    {
+        if (!settings.ReceivingEnabled || receiverPaused || receiverLinkActive || currentApproval != null)
+        {
+            EnsureToast().ShowError("请先开启附近接收，并等待当前传输完成。");
+            return;
+        }
+        channelTimer.Stop();
+        try
+        {
+            string exe = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "HuaweiShare.exe");
+            accounts.ReceiverChanging();
+            await engine.StartElevatedWorkerAsync(exe, loopbackNoRunAs: false);
+            if (IncomingTrustVerifier.HasLocalPhoneLink) _ = accounts.RefreshAsync();
+            sendForm?.UpdateReceiverSubtitle("正在准备增强广播…");
+        }
+        catch (Exception ex)
+        {
+            if (exiting) return;
+            await InitializeAsync();
+            if (!exiting) EnsureToast().ShowError($"未启用增强广播。{ex.Message}");
+        }
+    }
+
+    private async Task<bool> HandleIncomingApprovalAsync(IncomingApprovalRequest request, CancellationToken ct)
+    {
+        int generation = accounts.Generation;
+        bool CanReceive() => !ct.IsCancellationRequested && !exiting &&
+            accounts.CanReceive(generation, settings.ReceivingEnabled, receiverPaused);
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        PostUi(async () =>
+        {
+            try
+            {
+                if (!CanReceive() || currentApproval != null) { tcs.TrySetResult(false); return; }
+                currentApproval = request.SessionId;
+                var toast = EnsureToast();
+                if (accounts.CanAccept(settings.AutoAcceptTrustedSameAccount, request.IsTrustedSameAccount))
+                {
+                    automatic.Add(request.SessionId);
+                    toast.ShowAutoAccepted(request, () => engine.CancelActiveTransfer());
+                    tcs.TrySetResult(true);
+                    return;
+                }
+                var decision = toast.ShowPendingApprovalAsync(request, () => engine.CancelActiveTransfer());
+                pendingConsent = decision;
+                bool accepted = await decision;
+                if (pendingConsent == decision) pendingConsent = null;
+                if (!CanReceive() || currentApproval != request.SessionId)
+                {
+                    if (currentApproval == request.SessionId)
+                    {
+                        currentApproval = null;
+                        toast.DismissPending();
+                    }
+                    tcs.TrySetResult(false);
+                    return;
+                }
+                if (!accepted)
+                {
+                    currentApproval = null;
+                    history.Add(new(DateTimeOffset.Now, request.Kind == IncomingOfferKind.Text ? "文本" : "文件",
+                        request.SenderName, true, TransferResult.Declined));
+                    sendForm?.HistoryChanged();
+                }
+                tcs.TrySetResult(accepted);
+            }
+            catch (Exception ex)
+            {
+                if (currentApproval == request.SessionId)
+                {
+                    currentApproval = null;
+                    pendingConsent = null;
+                    automatic.Remove(request.SessionId);
+                }
+                tcs.TrySetException(ex);
+            }
+        });
+        using var reg = ct.Register(() =>
+        {
+            if (tcs.TrySetResult(false))
+                PostUi(() =>
+                {
+                    if (currentApproval != request.SessionId) return;
+                    currentApproval = null;
+                    automatic.Remove(request.SessionId);
+                    toastForm?.DismissPending();
+                });
+        });
+        return await tcs.Task.ConfigureAwait(false);
+    }
+
+    private IncomingToastForm EnsureToast()
+    {
+        if (toastForm == null || toastForm.IsDisposed)
+        {
+            toastForm = new IncomingToastForm(PopupTheme.Current);
+        }
+        return toastForm;
+    }
+
+    private ShareSendForm EnsureSendForm()
+    {
+        if (sendForm == null || sendForm.IsDisposed)
+        {
+            sendForm = new ShareSendForm(
+                settings,
+                onSettingsChanged: SyncReceiverAsync,
+                onRequestIntelBoost: RequestIntelBoostAsync,
+                onToggleExplorerMenu: ToggleExplorerMenu,
+                isExplorerMenuInstalled: IsExplorerMenuInstalled,
+                pauseReceiverForSend: PauseReceiverForSendAsync,
+                resumeReceiverAfterSend: ResumeReceiverAfterSendAsync,
+                transfers: history, accountMonitor: accounts);
+            sendForm.UpdateReceiverSubtitle(receiverStatus);
+        }
+        return sendForm;
+    }
+
+    private async Task PauseReceiverForSendAsync(CancellationToken ct)
+    {
+        if (receiverLinkActive || currentApproval != null) throw new InvalidOperationException("请先完成或取消当前接收。");
+        ct.ThrowIfCancellationRequested();
+        if (ShareHotspot.InUse) { UpdateChannelAvailability(); throw new IOException(ShareHotspot.BusyMessage); }
+        channelTimer.Stop();
+        receiverPaused = true;
+        try
+        {
+            if (engine.IsRunning)
+            {
+                accounts.ReceiverChanging();
+                await engine.StopAsync();
+            }
+            ct.ThrowIfCancellationRequested();
+            if (ShareHotspot.InUse) throw new IOException(ShareHotspot.BusyMessage);
+        }
+        catch
+        {
+            await ResumeReceiverAfterSendAsync();
+            throw;
+        }
+    }
+
+    private async Task ResumeReceiverAfterSendAsync()
+    {
+        receiverPaused = false;
+        if (exiting || !settings.ReceivingEnabled) return;
+        await SyncReceiverAsync();
+    }
+
+    private void ShowSendWindow(SharePage? page = null, Point? icon = null)
+    {
+        if (accounts.Blocked) return;
+        var form = EnsureSendForm();
+        if (page != null) form.ShowPage(page.Value);
+        _ = form.PresentFromTray(icon);
+    }
+
+    private bool IsExplorerMenuInstalled()
+    {
+        string exe = DesktopEntry.Path;
+        var st = ExplorerIntegration.Inspect(exe);
+        return st.FileContextInstalled && st.DirectoryContextInstalled;
+    }
+
+    private void ToggleExplorerMenu(bool enable)
+    {
+        string exe = DesktopEntry.Path;
+        if (enable) ExplorerIntegration.InstallClassicAndSendTo(exe);
+        else ExplorerIntegration.RemoveClassicAndSendTo(exe);
+        if (IsExplorerMenuInstalled() != enable) throw new IOException("未能更改资源管理器集成。");
+    }
+
+    private void OnSystemThemeChanged(object? sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category != UserPreferenceCategory.General) return;
+        PostUi(() =>
+        {
+            var t = PopupTheme.Current;
+            menu.ApplyTheme(t);
+            toastForm?.ApplyTheme(t);
+            sendForm?.ApplyTheme(t);
+        });
+    }
+
+    private void UpdateTrayIcon(bool active, bool transferring)
+    {
+        string text = transferring ? "华为分享 · 正在接收" : active ? "华为分享 · 附近可接收" : "华为分享 · " + receiverStatus;
+        trayIcon.Text = text.Length > 60 ? text[..60] : text;
+    }
+
+    private void PostUi(Action action) => uiContext.Post(_ => { if (!exiting) action(); }, null);
+    private void PostUi(Func<Task> action) => uiContext.Post(async _ => { if (!exiting) await action(); }, null);
+
+    private async Task ExitAsync()
+    {
+        if (exiting) return;
+        exiting = true;
+        SystemEvents.UserPreferenceChanged -= OnSystemThemeChanged;
+        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SystemEvents.SessionSwitch -= OnSessionSwitch;
+        accounts.Dispose();
+        System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= OnAddressChanged;
+        channelTimer.Dispose();
+        toastForm?.DismissPending();
+        commandBridge.Dispose();
+        await engine.DisposeAsync();
+        trayIcon.Visible = false;
+        trayIcon.Dispose();
+        menu.Dispose();
+        currentIcon?.Dispose();
+        toastForm?.Dispose();
+        sendForm?.Dispose();
+        ExitThread();
+    }
+}

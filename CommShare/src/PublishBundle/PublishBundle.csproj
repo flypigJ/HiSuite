@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <WindowsSdkPackageVersion>10.0.19041.57</WindowsSdkPackageVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <_SuppressWinFormsTrimError>true</_SuppressWinFormsTrimError>
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <DebuggerSupport>false</DebuggerSupport>
+    <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Desktop/CommShare.csproj" />
+    <ProjectReference Include="../Engine/WindowsSharingRuntime.csproj" />
+    <ProjectReference Include="../Pairing/HwCommShare.Independent.csproj" />
+    <ProjectReference Include="../../src/account/HmsDiscovery/HmsDiscovery.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <TrimmerRootAssembly Include="CommShare" />
+    <TrimmerRootAssembly Include="WindowsSharingRuntime" />
+    <TrimmerRootAssembly Include="HwCommShare.Independent" />
+    <TrimmerRootAssembly Include="HmsDiscovery" />
+    <TrimmerRootAssembly Include="CommShare.RawIp" />
+    <TrimmerRootAssembly Include="CryptoCandidate" />
+  </ItemGroup>
+  <Target Name="TrimThirdPartyCrypto" BeforeTargets="PrepareForILLink">
+    <ItemGroup>
+      <ManagedAssemblyToLink Condition="'%(Filename)' == 'BouncyCastle.Cryptography'">
+        <TrimMode>link</TrimMode>
+        <IsTrimmable>true</IsTrimmable>
+      </ManagedAssemblyToLink>
+    </ItemGroup>
+  </Target>
+  <Target Name="PruneNonRuntimePublishFiles" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="'%(Filename)%(Extension)' == 'System.Windows.Forms.Design.dll'
+                Or '%(Filename)%(Extension)' == 'System.Windows.Forms.Design.Editors.dll'
+                Or '%(Filename)%(Extension)' == 'System.Design.dll'
+                Or '%(Filename)%(Extension)' == 'System.Drawing.Design.dll'
+                Or '%(Filename)%(Extension)' == 'Microsoft.DiaSymReader.Native.amd64.dll'
+                Or '%(Filename)%(Extension)' == 'mscordbi.dll'
+                Or '%(Filename)%(Extension)' == 'createdump.exe'
+                Or $([System.String]::Copy('%(Filename)').StartsWith('mscordaccore'))" />
+    </ItemGroup>
+  </Target>
+</Project>

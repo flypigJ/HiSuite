@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <WindowsSdkPackageVersion>10.0.19041.57</WindowsSdkPackageVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Transport/SoftBusFrames.cs" />
+    <Compile Include="../../src/Transport/MobileHandshake.cs" />
+    <Compile Include="../../src/Transport/SoftBusSessionCipher.cs" />
+    <Compile Include="../../src/Transport/P2pAuthRole.cs" />
+    <Compile Include="../../src/Transport/WifiDirectNegotiation.cs" />
+    <Compile Include="../../src/Transport/WindowsRfcommTransport.cs" />
+    <Compile Include="../../src/Desktop/PhoneSignal.cs" />
+    <Compile Include="../../src/Desktop/SignalFrame.cs" />
+    <Compile Include="../../src/Desktop/SharingPreparation.cs" />
+    <Compile Include="../../src/Desktop/TrustStatus.cs" />
+    <Compile Include="../../src/Desktop/AutoConnectPolicy.cs" />
+    <Compile Include="../../src/Desktop/CommShareSettings.cs" />
+    <Compile Include="../../src/Desktop/OfflineCheck.cs" />
+    <Compile Include="../../src/Desktop/PairingAttempt.cs" />
+    <Compile Include="../../src/Identity/IndependentIdentityStore.cs" />
+    <Compile Include="../../src/Identity/IndependentBindingStore.cs" />
+    <Compile Include="../../src/Identity/SameAccountTrustStore.cs" />
+    <Compile Include="../../src/Identity/RfcommChannelCache.cs" />
+    <Compile Include="../../src/Identity/MemoryTrimmer.cs" />
+    <Compile Include="../../src/Identity/ProductStorage.cs" />
+    <Compile Include="../../src/Protocol/DeviceManagerProtocol.cs" />
+    <Compile Include="../../src/Engine/WifiAvailability.cs" />
+    <Compile Include="../../src/Desktop/WifiRadio.cs" />
+    <Compile Include="../../src/Engine/SharingEnd.cs" />
+  </ItemGroup>
+</Project>

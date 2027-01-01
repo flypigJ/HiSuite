@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <WindowsSdkPackageVersion>10.0.19041.57</WindowsSdkPackageVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CleanShare\CleanShare.csproj" />
+    <ProjectReference Include="..\ShareHmsDiscovery\ShareHmsDiscovery.csproj" />
+    <InternalsVisibleTo Include="CleanShare.Interop" />
+    <InternalsVisibleTo Include="HuaweiShare" />
+    <None Update="Receive.cmd;README.md;THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- 共享物理无线射频建链层（Intel BLE 扩展广播 + GATT + Wi-Fi Direct GO + TCP 通道复用） -->
+  <ItemGroup>
+    <Compile Include="..\NearbyRadio\*.cs" Link="Radio\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
