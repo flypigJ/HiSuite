@@ -50,12 +50,16 @@ internal static partial class PopupChecks
                 throw new Exception($"Expected visible={visible} for {slot}. Tray={bar.Handle}, hit={WindowFromPoint(center)}.");
         }
 
+        var latestSlot = slot;
+        var slotGate = new object();
         int reads = 0;
         using var indicator = new ShellIndicator(() => bar.Handle, _ =>
         {
+            Rectangle snapshot;
+            lock (slotGate) snapshot = latestSlot;
             // Simulate an Explorer accessibility query taking longer than the hover animation.
             if (Interlocked.Increment(ref reads) > 1) Thread.Sleep(650);
-            return slot;
+            return snapshot;
         });
         var phone = new SignalFrame(4, null, "phone", false, Traffic.Download);
         indicator.UpdateSignal(phone);
@@ -98,6 +102,24 @@ internal static partial class PopupChecks
         Check(43, "hover");
         Check(236, "light");
         Check(28, "restored");
+
+        // Simulate auto-hide motion while the locator still holds the old screen position.
+        for (int step = 0; step < 6; step++)
+        {
+            bar.Top += 7;
+            slot = bar.RectangleToScreen(native);
+            lock (slotGate) latestSlot = slot;
+            expected = ShellIndicator.IconBounds(slot);
+            if (!indicator.Visible || indicator.Bounds != expected)
+                throw new Exception($"Indicator did not move with its parent. Expected {expected}, got {indicator.Bounds}.");
+            Pump(40);
+        }
+        Pump(725);
+        if (!indicator.Visible || indicator.Bounds != expected)
+            throw new Exception($"A stale layout result moved the indicator. Expected {expected}, got {indicator.Bounds}.");
+        center = new Point(slot.Left + slot.Width / 2, slot.Top + slot.Height / 2);
+        Check(28, "moved");
+
         indicator.UpdateSignal(phone with { Network = "wifi" });
         Present();
         if (indicator.Visible || WindowFromPoint(center) != target)
