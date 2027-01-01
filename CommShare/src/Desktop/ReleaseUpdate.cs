@@ -5,7 +5,7 @@ namespace CommShare.Desktop;
 
 internal sealed class ReleaseUpdate
 {
-    private const string Releases = "https://github.com/flypigJ/commshare/releases/";
+    private const string Releases = "https://github.com/flypigJ/HiSuite/releases/";
     private const string TagPage = Releases + "tag/";
 
     internal Version Version { get; }

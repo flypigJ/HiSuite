@@ -152,6 +152,9 @@ if ($QuickSettingsDirectory) {
             throw 'Invalid file path in quick settings package.'
         }
         $relative = 'runtime/' + $item.path
+        if ($relative -match '/(?:hmscore|hwaccount|hwdistributed|(?:lib)?(?:huks|softbus)|huawei)[^/]*\.(?:dll|exe|msi|msix|appx|hap|zip)$') {
+            throw "Huawei runtime components must not be included in Quick Settings: $relative"
+        }
         if ((Get-FileHash -LiteralPath (Join-Path $package $relative)).Hash -ne $item.sha256) {
             throw "Quick settings file did not match the build manifest: $relative"
         }
@@ -192,4 +195,5 @@ foreach ($doc in 'README.md', 'README.en.md') {
     Copy-Item -LiteralPath (Join-Path $repoRoot $doc) -Destination $OutputDirectory
 }
 Copy-Item -LiteralPath (Join-Path $repoRoot 'notices') -Destination $OutputDirectory -Recurse
+Copy-Item -LiteralPath (Join-Path $repoRoot '../LICENSE') -Destination $OutputDirectory
 Write-Output (Join-Path $OutputDirectory 'CommShare.exe')

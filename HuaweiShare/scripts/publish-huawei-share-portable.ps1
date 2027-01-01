@@ -42,6 +42,7 @@ try {
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'register-cleanshare-menu.ps1') -Destination $stage
     Copy-Item -LiteralPath (Join-Path $root 'src\share\CleanShare.Desktop\README.md') -Destination $stage -Force
+    Copy-Item -LiteralPath (Join-Path $root '..\LICENSE') -Destination $stage
     foreach ($notice in 'LICENSE.txt','ThirdPartyNotices.txt') {
         Copy-Item -LiteralPath (Join-Path $sdk $notice) -Destination (Join-Path $stage "dotnet-$notice")
     }

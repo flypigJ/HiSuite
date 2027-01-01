@@ -30,7 +30,7 @@ try {
     & (Join-Path $PSScriptRoot 'Publish.ps1') -WintunDll $WintunDll -Dotnet $Dotnet -NoSymbols -OutputDirectory $payload -QuickSettingsDirectory $QuickSettingsDirectory
     $files = Get-ChildItem -LiteralPath $payload -Recurse -File | Sort-Object FullName
     foreach ($required in 'CommShare.exe','HwCommShare.Independent.exe','WindowsSharingRuntime.exe',
-        'dotnet.exe','HmsDiscovery.dll','wintun.dll','Prepare.ps1','notices/Wintun-LICENSE.txt') {
+        'dotnet.exe','HmsDiscovery.dll','wintun.dll','Prepare.ps1','LICENSE','notices/Wintun-LICENSE.txt') {
         if (!(Test-Path -LiteralPath (Join-Path $payload $required) -PathType Leaf)) { throw "Missing $required" }
     }
     Add-Type -Path (Join-Path $PSScriptRoot 'CommSharePacker.cs')
@@ -44,7 +44,7 @@ try {
             $path -match '^(?:Accessibility|BouncyCastle\.Cryptography|clretwrc|clrgc|clrgcexp|clrjit|CommShare|CommShare\.RawIp|coreclr|CryptoCandidate|HmsDiscovery|hostfxr|hostpolicy|HwCommShare\.Independent|mscorrc|msquic|WindowsSharingRuntime|WinRT\.Runtime|wintun)\.dll$' -or
             $path -match '^host/fxr/\d+\.\d+\.\d+/hostfxr\.dll$' -or
             $path -match '^zh-Hans/[\w.-]+\.resources\.dll$' -or
-            $path -in 'Prepare.ps1','README.md','README.en.md','notices/BouncyCastle-LICENSE.md',
+            $path -in 'Prepare.ps1','LICENSE','README.md','README.en.md','notices/BouncyCastle-LICENSE.md',
                 'notices/dotnet-LICENSE.txt','notices/dotnet-ThirdPartyNotices.txt','notices/Signal-icons.txt','notices/Wintun-LICENSE.txt'
         if (!$allowed) {
             throw "Unexpected release file $path"

@@ -52,7 +52,7 @@ internal static class NotificationChecks
 
     private static void CheckUpdateAction(ToastNotification toast)
     {
-        const string page = "https://github.com/flypigJ/commshare/releases/tag/v1.2";
+        const string page = "https://github.com/flypigJ/HiSuite/releases/tag/v1.2";
         var root = toast.Content.DocumentElement;
         if (root.GetAttribute("activationType") != "protocol" || root.GetAttribute("launch") != page ||
             root.SelectSingleNode("actions/action") is not Windows.Data.Xml.Dom.XmlElement button ||

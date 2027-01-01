@@ -6,7 +6,7 @@ namespace CommShare.Desktop;
 
 internal static class UpdateChecks
 {
-    private const string Releases = "https://github.com/flypigJ/commshare/releases/";
+    private const string Releases = "https://github.com/flypigJ/HiSuite/releases/";
     private const string Page = Releases + "tag/";
     private const string Asset = "https://release-assets.githubusercontent.com/github-production-release-asset/test";
     private static readonly Version Installed = new(1, 1, 0, 0);

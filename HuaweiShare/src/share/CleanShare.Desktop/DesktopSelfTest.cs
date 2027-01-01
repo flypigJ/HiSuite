@@ -278,19 +278,20 @@ internal static class DesktopSelfTest
             }
         }
         finally { samples.Delete(true); }
-        using (var toastPending = new IncomingToastForm(PopupTheme.Light, preview: true))
+        foreach (var (theme, suffix) in new[] { (PopupTheme.Light, "light"), (PopupTheme.Dark, "dark") })
         {
+            using var toastPending = new IncomingToastForm(theme, preview: true);
             var pending = toastPending.ShowPendingApprovalAsync(new IncomingApprovalRequest(
                 "0001", "Pura 80 Pro", IncomingOfferKind.Files,
                 [new OfferedFile("IMG_20261215.jpg", 4_850_000), new OfferedFile("设计说明.pdf", 1_240_000)],
                 6_090_000, null, true, "同账号已配对手机容器核验通过"), () => { });
-            RenderForm(toastPending, "toast-pending-trusted-light.png");
+            RenderForm(toastPending, $"toast-pending-trusted-{suffix}.png");
             if (pending.IsCompleted) throw new Exception("Expected manual confirmation");
             toastPending.DismissPending();
             if (!pending.IsCompletedSuccessfully || pending.Result) throw new Exception("Dismissal must decline");
             toastPending.ShowTransferringState(autoAccepted: false);
             toastPending.UpdateProgress(new TransferProgress("0001", true, 3_897_600, 6_090_000, 42_500_000, 64, "IMG_20261215.jpg"));
-            RenderForm(toastPending, "toast-progress-light.png");
+            RenderForm(toastPending, $"toast-progress-{suffix}.png");
         }
         using (var toastTextDark = new IncomingToastForm(PopupTheme.Dark, preview: true))
         {
