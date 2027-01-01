@@ -5,7 +5,7 @@ namespace CommShare.Desktop;
 // Commit the entire bitmap and the window's physical bounds together.
 internal static class LayeredBitmap
 {
-    internal static bool Present(nint hwnd, Bitmap surface, Point dst)
+    internal static bool Present(nint hwnd, Bitmap surface, Point? destination)
     {
         nint dc = CreateCompatibleDC(0);
         if (dc == 0) return false;
@@ -18,7 +18,11 @@ internal static class LayeredBitmap
             var size = surface.Size;
             var source = Point.Empty;
             var blend = new BlendFunction { Alpha = 255, Format = 1 }; // AC_SRC_ALPHA
-            return UpdateLayeredWindow(hwnd, 0, ref dst, ref size, dc, ref source, 0, ref blend, 2); // ULW_ALPHA
+            // A child that follows its parent can update its pixels without
+            // supplying a new screen position.
+            return destination is Point dst
+                ? UpdateLayeredWindow(hwnd, 0, ref dst, ref size, dc, ref source, 0, ref blend, 2)
+                : UpdateLayeredWindow(hwnd, 0, 0, ref size, dc, ref source, 0, ref blend, 2); // ULW_ALPHA
         }
         finally
         {
@@ -31,6 +35,8 @@ internal static class LayeredBitmap
     [StructLayout(LayoutKind.Sequential, Pack = 1)] private struct BlendFunction { public byte Op, Flags, Alpha, Format; }
 
     [DllImport("user32.dll")] private static extern bool UpdateLayeredWindow(nint hwnd, nint hdcDst, ref Point pptDst,
+        ref Size psize, nint hdcSrc, ref Point pptSrc, uint crKey, ref BlendFunction pblend, uint dwFlags);
+    [DllImport("user32.dll")] private static extern bool UpdateLayeredWindow(nint hwnd, nint hdcDst, nint pptDst,
         ref Size psize, nint hdcSrc, ref Point pptSrc, uint crKey, ref BlendFunction pblend, uint dwFlags);
     [DllImport("gdi32.dll")] private static extern nint CreateCompatibleDC(nint hdc);
     [DllImport("gdi32.dll")] private static extern bool DeleteDC(nint hdc);
