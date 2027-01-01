@@ -9,9 +9,10 @@ internal static class UpdateChecks
     private const string Releases = "https://github.com/flypigJ/HiSuite/releases/";
     private const string Page = Releases + "tag/";
     private const string Asset = "https://release-assets.githubusercontent.com/github-production-release-asset/test";
-    private static readonly Version Installed = new(1, 1, 0, 0);
+    private static readonly Version Installed = new(1, 2, 0, 0);
+    private static readonly Version Current = new(1, 3, 0, 0);
 
-    private sealed class Reply(string? page, string? asset) : HttpMessageHandler
+    private sealed class Reply(string? page, string? asset, Version installed) : HttpMessageHandler
     {
         internal int Requests { get; private set; }
 
@@ -19,9 +20,9 @@ internal static class UpdateChecks
         {
             token.ThrowIfCancellationRequested();
             string url = ++Requests == 1 ? Releases + "latest" :
-                Releases + "download/" + page![Page.Length..] + "/CommShare-Local.exe";
+                Releases + "download/" + page![Page.Length..] + "/HiSuite-Setup.exe";
             if (request.Method != HttpMethod.Head || request.RequestUri?.AbsoluteUri != url || Requests > 2 ||
-                request.Headers.UserAgent.ToString() != "CommShare/" + Installed ||
+                request.Headers.UserAgent.ToString() != "HiSuite/" + installed ||
                 request.Headers.Authorization != null || request.Content != null)
                 throw new Exception("Unexpected update request: " + request.RequestUri);
             if (page == null) throw new HttpRequestException("Offline");
@@ -33,15 +34,16 @@ internal static class UpdateChecks
     }
 
     private static async Task<ReleaseUpdate?> Read(string? page, int count, string? asset = Asset,
-        CancellationToken token = default)
+        CancellationToken token = default, Version? installed = null)
     {
-        var handler = new Reply(page, asset);
-        var update = await ReleaseUpdate.CheckAsync(Installed, token, handler);
+        installed ??= Installed;
+        var handler = new Reply(page, asset, installed);
+        var update = await ReleaseUpdate.CheckAsync(installed, token, handler);
         if (handler.Requests != count) throw new Exception($"Expected {count} requests for {page}, got {handler.Requests}.");
         return update;
     }
 
-    internal static ReleaseUpdate Sample() => Read(Page + "v1.2", 2).GetAwaiter().GetResult()
+    internal static ReleaseUpdate Sample() => Read(Page + "v1.3", 2).GetAwaiter().GetResult()
         ?? throw new Exception("Missing update notification input.");
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW")]
@@ -56,8 +58,9 @@ internal static class UpdateChecks
         foreach (bool cancel in new[] { true, false })
         {
             var completion = new TaskCompletionSource<ReleaseUpdate?>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var download = new TaskDialogButton("下载");
+            var download = new TaskDialogButton("查看发布页");
             var page = UpdateDialog.CheckingPage(Installed, completion.Task, download, icon);
+            if (page.Caption != "HiSuite") throw new Exception("Expected a suite-wide update dialog.");
             using var timer = new System.Windows.Forms.Timer { Interval = directory == null ? 250 : 500 };
             TaskDialog? dialog = null;
             Exception? failure = null;
@@ -72,7 +75,7 @@ internal static class UpdateChecks
                 {
                     const uint wmGetIcon = 0x7F;
                     if (SendMessage(dialog!.Handle, wmGetIcon, 0, 0) != icon.Handle)
-                        throw new Exception("Native update window lost the CommShare caption icon.");
+                        throw new Exception("Native update window lost its caption icon.");
                     if (directory != null)
                         PopupChecks.CaptureDialog(dialog, Path.Combine(directory, cancel ? "checking.png" : "available.png"));
                     if (cancel) dialog!.Close();
@@ -103,14 +106,15 @@ internal static class UpdateChecks
             return;
         }
 
-        foreach (string tag in new[] { "v1.1.1", "V1.10", "1.2", "v1.1.0.1", "v2.0" })
+        foreach (string tag in new[] { "v1.3", "v1.2.1", "V1.10", "1.3", "v1.2.0.1", "v2.0" })
         {
             var update = await Read(Page + tag, 2);
             if (update is not { Available: true } || update.Page != Page + tag || update.Version != Version.Parse(tag.TrimStart('v', 'V')))
                 throw new Exception("Wrong version or destination for " + tag);
         }
-        foreach (string tag in new[] { "v1.0", "v1.1", "v1.1.0", "1.1.0.0" })
-            if (await Read(Page + tag, 1) is not { Available: false }) throw new Exception("Unexpected prompt for " + tag);
+        foreach (string tag in new[] { "v1.0", "v1.2", "v1.3", "v1.3.0", "1.3.0.0" })
+            if (await Read(Page + tag, 1, installed: Current) is not { Available: false })
+                throw new Exception("Unexpected prompt for " + tag);
         foreach (string tag in new[] { "v1.9-beta", "v1.2/../other",
             "v2.0?x=1", "v2.0 ", "v2.0\"/>", "v", "", "2.3.4.5.6", "v99999999999.0" })
             if (await Read(Page + tag, 1) != null) throw new Exception("Unexpected prompt for " + tag);
@@ -118,18 +122,22 @@ internal static class UpdateChecks
             "https://github.com/login", "/invalid", Page + "v3.1#foo" })
             if (await Read(address, 1) != null) throw new Exception("Unexpected redirect accepted.");
         foreach (string? address in new[] { null, "https://example.invalid/", "https://release-assets.githubusercontent.com.example.invalid/",
-            "http://release-assets.githubusercontent.com/test", "/invalid" })
-            if (await Read(Page + "v1.2", 2, address) != null) throw new Exception("Unavailable download accepted.");
-        if (await Read(Page + "v1.2", 0, token: new CancellationToken(true)) != null)
+            "http://release-assets.githubusercontent.com/test", "https://raw.githubusercontent.com/test",
+            "https://test@release-assets.githubusercontent.com/test", "https://release-assets.githubusercontent.com:8443/test",
+            "/invalid" })
+            if (await Read(Page + "v1.3", 2, address) != null) throw new Exception("Unavailable download accepted.");
+        if (await Read(Page + "v1.3", 0, token: new CancellationToken(true)) != null)
             throw new Exception("Cancelled check prompted an update.");
-        var download = new TaskDialogButton("下载");
-        var available = UpdateDialog.ResultPage("v1.1", Sample(), download);
-        var current = UpdateDialog.ResultPage("v1.1", await Read(Page + "v1.1", 1), new TaskDialogButton("下载"));
-        var failed = UpdateDialog.ResultPage("v1.1", null, new TaskDialogButton("下载"));
-        if (available.Buttons[0] != download || available.Buttons.Count != 2 || available.Heading?.Contains("v1.2") != true ||
+        var download = new TaskDialogButton("查看发布页");
+        var available = UpdateDialog.ResultPage("v1.2", Sample(), download);
+        var current = UpdateDialog.ResultPage("v1.3", await Read(Page + "v1.3", 1, installed: Current), new TaskDialogButton("查看发布页"));
+        var failed = UpdateDialog.ResultPage("v1.3", null, new TaskDialogButton("查看发布页"));
+        if (available.Caption != "HiSuite" || current.Caption != "HiSuite" || failed.Caption != "HiSuite" ||
+            available.Buttons[0] != download || available.Buttons.Count != 2 || available.Heading?.Contains("HiSuite v1.3") != true ||
+            available.Text?.Contains("HiSuite-Setup.exe") != true ||
             current.Heading != "已是最新版本" || failed.Heading != "暂时无法检查更新" ||
             current.Buttons.Count != 1 || failed.Buttons.Count != 1)
             throw new Exception("Unexpected manual update result.");
-        Console.WriteLine("Passed: version ordering, stable downloads, trusted URLs, offline and cancelled checks.");
+        Console.WriteLine("Passed: HiSuite 1.2 to 1.3, current version, installer presence, trusted URLs, offline and cancelled checks.");
     }
 }

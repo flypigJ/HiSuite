@@ -24,7 +24,7 @@ internal sealed class TrayApplication : ApplicationContext
     internal TrayApplication(bool atLogin, WaitHandle activate, SharingGrant grant)
     {
         connectAtLogin = atLogin;
-        tray = new NotifyIcon { Icon = appIcon, Text = default(SignalFrame).TrayText, Visible = true };
+        tray = new NotifyIcon { Icon = appIcon, Text = TrayTitle(default), Visible = true };
         var wifi = new WifiRadio();
         account = new AutoConnectTrust(shutdown.Token);
         var discovery = new PhoneDiscovery(account);
@@ -115,7 +115,7 @@ internal sealed class TrayApplication : ApplicationContext
         popup.TrayStatusChanged += status =>
         {
             network.UpdateSignal(status);
-            string text = status.TrayText;
+            string text = TrayTitle(status);
             if (tray.Text != text) tray.Text = text;
         };
         if (File.Exists(Path.Combine(AppContext.BaseDirectory, "QuickSettings", "runtime-manifest.json")))
@@ -165,6 +165,8 @@ internal sealed class TrayApplication : ApplicationContext
             await popup.ConnectSavedPhoneAsync(atLogin: true);
         autoConnect.Start();
     }
+
+    private string TrayTitle(SignalFrame status) => $"{status.TrayText} · v{installed.ToString(2)}";
 
     private Task<ReleaseUpdate?> FetchUpdateAsync(CancellationToken token) =>
         Task.Run(() => ReleaseUpdate.CheckAsync(installed, token));

@@ -8,6 +8,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/flypigJ/HiSuite/releases/latest/download/HiSuite-Setup.exe"><img src="../docs/images/download.svg" alt="下载 HiSuite-Setup.exe（Windows x64）" width="202" height="44"></a><br>
   <a href="../README.md">HiSuite 首页</a>
   · <a href="docs/BUILD.md">从源码构建</a>
   · <a href="README.en.md">English</a>
@@ -31,7 +32,7 @@
 六位码配对、手动共享和**无网时连接已配对手机**都无需在电脑上安装华为电脑管家或 HMS Core。
 
 1. 解锁手机，打开蓝牙、WLAN、移动数据和**通信共享**，停留在蓝牙设置页。
-2. 打开电脑的蓝牙和 Wi-Fi，双击单文件版 `CommShare-Local.exe`，确认管理员授权。
+2. 打开电脑的蓝牙和 Wi-Fi，从开始菜单打开 **通信共享**，确认管理员授权。
 3. 在电脑上选中手机，点 **开始配对**。在手机上确认后，把手机显示的六位码输入电脑，点 **确认配对**。
 4. 点 **开始共享**。若提示缺少 Npcap，选 **下载并安装**，安装完成后会继续连接。
 
@@ -73,7 +74,7 @@
 
 ## 在 Win+A 控制中心内管理 CommShare
 
-默认构建只含托盘。[带磁贴的构建](docs/BUILD.md#可选的-wina-磁贴)在兼容系统上启动时会准备 **移动数据** 磁贴。按 <kbd>Win</kbd> + <kbd>A</kbd> 打开快速设置。若显示 **待配对**，点左侧图标打开 CommShare，完成配对和驱动安装。
+HiSuite 1.3 安装包包含可选磁贴。自行从源码构建时，默认只含托盘。[带磁贴的构建](docs/BUILD.md#可选的-wina-磁贴)在兼容系统上启动时会准备 **移动数据** 磁贴。按 <kbd>Win</kbd> + <kbd>A</kbd> 打开快速设置。若显示 **待配对**，点左侧图标打开 CommShare，完成配对和驱动安装。
 
 - 点左侧图标优先使用手机流量。再点一次会切回可用的 Wi-Fi，手机转为待命。若 Wi-Fi 不可用，共享会停止。
 - 点右侧箭头查看手机和本次流量，或切换上网方式。要断开连接，点 **停止共享**。
@@ -89,7 +90,7 @@
 
 ## 更新
 
-CommShare 启动时会在后台检查 GitHub 最新正式版，也可右键单击托盘图标，选择 **检查更新**。只有新版附带 `CommShare-Local.exe` 时才会提示更新。点 **下载** 打开发布页，核对文件名，下载完成后从托盘退出旧版再替换程序。
+从 1.3 开始，两个应用启动时都会检查 HiSuite 正式版。也可以右键单击托盘图标，选择 **检查更新**。发现新版后点 **查看发布页**，下载 `HiSuite-Setup.exe`。先退出两个应用，再运行安装包。因仓库已改名，CommShare 1.2 及更早版本首次升级需要手动下载。
 
 升级时保留 `%LOCALAPPDATA%\CommShareLocal` 下的设置和配对数据。反馈问题时，请勿上传这些文件。
 

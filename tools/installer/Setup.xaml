@@ -1,0 +1,73 @@
+<UserControl x:Class="HiSuite.SetupView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    RequestedTheme="Light" FontSize="14" Background="White" Foreground="#202020">
+  <UserControl.Resources>
+    <Style x:Key="Note" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="#595959"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+  </UserControl.Resources>
+  <Grid RowDefinitions="Auto,*,Auto" Background="White">
+    <Grid ColumnDefinitions="Auto,*,Auto" Padding="24,22,24,17" ColumnSpacing="12">
+      <Image Source="ms-appx:///Assets/MultiDevice.png" Width="36" Height="36"/>
+      <TextBlock x:Name="Heading" Grid.Column="1" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      <TextBlock x:Name="Space" Grid.Column="2" Style="{StaticResource Note}" VerticalAlignment="Center"
+                 ToolTipService.ToolTip="安装文件所占的空间，不含应用首次启动后展开的运行文件"/>
+    </Grid>
+    <ScrollViewer x:Name="Ready" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+      <StackPanel Padding="24,0,24,18">
+        <TextBlock x:Name="Introduction" Text="全新升级HiSuite，提供更多华为设备间的便捷互联"
+                   Foreground="#595959" TextWrapping="Wrap" Margin="0,0,0,14"/>
+        <Grid ColumnDefinitions="30,72,*" RowDefinitions="30,30" ColumnSpacing="12" RowSpacing="12"
+              BorderBrush="#E5E5E5" BorderThickness="0,1" Padding="0,14">
+          <Image Source="ms-appx:///Assets/ShareLogo.png"/>
+          <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="华为分享"/>
+          <TextBlock Grid.Column="2" VerticalAlignment="Center" Foreground="#595959" FontSize="13" Text="和附近的手机互传文件和文字"/>
+          <Image Grid.Row="1" Source="ms-appx:///Assets/communicationshare.png"/>
+          <TextBlock Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Text="通信共享"/>
+          <TextBlock Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" Foreground="#595959" FontSize="13" Text="通过手机的移动网络上网"/>
+        </Grid>
+        <StackPanel x:Name="Options">
+          <TextBlock Text="快捷入口" FontWeight="SemiBold" Margin="0,16,0,4"/>
+          <CheckBox x:Name="Shortcuts" Content="在开始菜单中添加两个应用" IsChecked="True"/>
+          <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0"
+                     Text="首次使用通信共享时，可能会提示下载并安装 Npcap。"/>
+        </StackPanel>
+        <TextBlock x:Name="Notice" Style="{StaticResource Note}" Margin="0,12,0,0"
+                   Text="请先完成传输，再从系统托盘退出华为分享和通信共享。个人配置将保留。"/>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16" BorderThickness="0,1,0,0"
+              BorderBrush="#E5E5E5" Margin="0,14,0,0" Padding="0,14,0,0">
+          <TextBlock Text="安装位置" VerticalAlignment="Center"/>
+          <TextBlock x:Name="Location" Grid.Column="1" Foreground="#444444" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True"/>
+        </Grid>
+      </StackPanel>
+    </ScrollViewer>
+    <ScrollViewer x:Name="Activity" Grid.Row="1" Visibility="Collapsed" HorizontalScrollMode="Disabled">
+      <Grid RowDefinitions="Auto,Auto,Auto,Auto" Padding="24,0,24,16">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock x:Name="Step" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <TextBlock x:Name="Percent" Grid.Column="1"/>
+        </Grid>
+        <ProgressBar x:Name="Progress" Grid.Row="1" Margin="0,14" AutomationProperties.Name="当前进度"/>
+        <TextBlock x:Name="Message" Grid.Row="2" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"/>
+        <Expander x:Name="Details" Header="详细日志" Grid.Row="3" Visibility="Collapsed" HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch" Margin="0,14,0,0" Padding="8">
+          <TextBox x:Name="Log" FontSize="12" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" Height="136"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="安装日志"/>
+        </Expander>
+      </Grid>
+    </ScrollViewer>
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8" Background="#F6F6F6"
+          BorderBrush="#E5E5E5" BorderThickness="0,1,0,0" Padding="24,14">
+      <TextBlock x:Name="Hint" Style="{StaticResource Note}" VerticalAlignment="Center"/>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <Button x:Name="CopyDetails" MinWidth="88" Content="复制日志" Visibility="Collapsed"/>
+        <Button x:Name="Primary" MinWidth="88" Style="{StaticResource AccentButtonStyle}" Content="安装"/>
+        <Button x:Name="Secondary" MinWidth="88" Content="取消"/>
+      </StackPanel>
+    </Grid>
+  </Grid>
+</UserControl>

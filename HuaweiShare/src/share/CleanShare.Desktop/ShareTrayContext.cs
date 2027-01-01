@@ -3,6 +3,8 @@ using NearbyShare;
 using CleanShare.LiveProbe;
 using Microsoft.Win32;
 using HmsDiscovery;
+using ReleaseUpdate = CommShare.Desktop.ReleaseUpdate;
+using UpdateDialog = CommShare.Desktop.UpdateDialog;
 
 namespace CleanShare.Desktop;
 
@@ -27,6 +29,9 @@ internal sealed class ShareTrayContext : ApplicationContext
     private ShareSendForm? sendForm;
     private Icon? currentIcon;
     private bool exiting;
+    private static readonly Version Installed = typeof(ShareTrayContext).Assembly.GetName().Version!;
+    private readonly CancellationTokenSource shutdown = new();
+    private Task<ReleaseUpdate?>? launchCheck;
 
     public ShareTrayContext(string[] initialSharePaths, bool openSendWindowOnStart)
     {
@@ -42,6 +47,7 @@ internal sealed class ShareTrayContext : ApplicationContext
         menu.Nearby.Click += (_, _) => ShowSendWindow(SharePage.Nearby);
         menu.History.Click += (_, _) => ShowSendWindow(SharePage.History);
         menu.Settings.Click += (_, _) => { EnsureSendForm().OpenSettings(); ShowSendWindow(); };
+        menu.CheckUpdates.Click += (_, _) => CheckManually();
         menu.Paste.Click += (_, _) => { EnsureSendForm().Paste(); ShowSendWindow(); };
         menu.DirectoryItem.Click += (_, _) =>
         {
@@ -74,7 +80,7 @@ internal sealed class ShareTrayContext : ApplicationContext
         trayIcon = new NotifyIcon
         {
             Icon = currentIcon,
-            Text = "华为分享（独立版）",
+            Text = $"华为分享 v{Installed.ToString(2)}",
             ContextMenuStrip = menu,
             Visible = true
         };
@@ -183,6 +189,38 @@ internal sealed class ShareTrayContext : ApplicationContext
         }
 
         _ = InitializeAsync();
+        _ = CheckOnLaunchAsync(shutdown.Token);
+    }
+
+    private static Task<ReleaseUpdate?> FetchUpdateAsync(CancellationToken token) =>
+        Task.Run(() => ReleaseUpdate.CheckAsync(Installed, token));
+
+    private async Task CheckOnLaunchAsync(CancellationToken token)
+    {
+        var check = launchCheck = FetchUpdateAsync(token);
+        var result = await check;
+        if (exiting || launchCheck == null) return;
+        launchCheck = null;
+        // CommShare already sends a system notification when both trays are active.
+        if (result is { Available: true }) menu.CheckUpdates.Text = "检查更新 · 有新版本";
+    }
+
+    private void CheckManually()
+    {
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token);
+        var check = launchCheck ?? FetchUpdateAsync(cancel.Token);
+        launchCheck = null;
+        menu.CheckUpdates.Enabled = false;
+        try
+        {
+            using var icon = ShareIcons.Launcher(32);
+            UpdateDialog.Show(Installed, check, icon);
+        }
+        finally
+        {
+            cancel.Cancel();
+            if (!menu.IsDisposed) menu.CheckUpdates.Enabled = true;
+        }
     }
 
     private async Task ApplyTraySettingAsync(Action change, bool sync = false)
@@ -469,7 +507,8 @@ internal sealed class ShareTrayContext : ApplicationContext
 
     private void UpdateTrayIcon(bool active, bool transferring)
     {
-        string text = transferring ? "华为分享 · 正在接收" : active ? "华为分享 · 附近可接收" : "华为分享 · " + receiverStatus;
+        string state = transferring ? "正在接收" : active ? "附近可接收" : receiverStatus;
+        string text = $"华为分享 v{Installed.ToString(2)} · {state}";
         trayIcon.Text = text.Length > 60 ? text[..60] : text;
     }
 
@@ -480,6 +519,8 @@ internal sealed class ShareTrayContext : ApplicationContext
     {
         if (exiting) return;
         exiting = true;
+        shutdown.Cancel();
+        shutdown.Dispose();
         SystemEvents.UserPreferenceChanged -= OnSystemThemeChanged;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         SystemEvents.SessionSwitch -= OnSessionSwitch;

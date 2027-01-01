@@ -11,24 +11,24 @@ internal static class UpdateDialog
 
     internal static void Show(Version installed, Task<ReleaseUpdate?> check, Icon appIcon)
     {
-        var download = new TaskDialogButton("下载");
+        var download = new TaskDialogButton("查看发布页");
         var progress = CheckingPage(installed, check, download, appIcon);
         if (TaskDialog.ShowDialog(progress) != download || !check.IsCompletedSuccessfully ||
             check.Result is not { Available: true } result) return;
         try { Process.Start(new ProcessStartInfo(result.Page) { UseShellExecute = true })?.Dispose(); }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
-            MessageBox.Show("无法打开浏览器，请访问 " + result.Page, "CommShare", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show("无法打开浏览器，请访问 " + result.Page, "HiSuite", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
     }
 
     internal static TaskDialogPage CheckingPage(Version installed, Task<ReleaseUpdate?> check, TaskDialogButton download,
         Icon appIcon)
     {
-        string current = "当前版本 v" + installed.ToString(installed.Revision > 0 ? 4 : installed.Build > 0 ? 3 : 2);
+        string current = "当前版本 HiSuite v" + installed.ToString(installed.Revision > 0 ? 4 : installed.Build > 0 ? 3 : 2);
         var progress = new TaskDialogPage
         {
-            Caption = "CommShare",
+            Caption = "HiSuite",
             Heading = "正在检查更新…",
             Text = current,
             ProgressBar = new TaskDialogProgressBar { State = TaskDialogProgressBarState.Marquee },
@@ -51,11 +51,11 @@ internal static class UpdateDialog
 
     internal static TaskDialogPage ResultPage(string current, ReleaseUpdate? result, TaskDialogButton download)
     {
-        var page = new TaskDialogPage { Caption = "CommShare", Text = current, AllowCancel = true };
+        var page = new TaskDialogPage { Caption = "HiSuite", Text = current, AllowCancel = true };
         if (result is { Available: true })
         {
-            page.Heading = $"发现新版本 v{result.Version}";
-            page.Text += Environment.NewLine + "点击“下载”前往 GitHub 发布页。";
+            page.Heading = $"发现新版本 HiSuite v{result.Version}";
+            page.Text += Environment.NewLine + $"前往 GitHub 发布页下载并运行 {ReleaseUpdate.Installer}，一起更新通信共享和华为分享。";
             page.Buttons.Add(download);
             page.Buttons.Add(new TaskDialogButton("取消"));
         }

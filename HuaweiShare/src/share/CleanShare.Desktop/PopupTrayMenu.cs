@@ -22,6 +22,7 @@ internal sealed class TrayMenu : ContextMenuStrip
     internal readonly ToolStripMenuItem AutoAccept = new Row("已关联手机自动接收", Kind.Setting) { CheckOnClick = true };
     internal readonly ToolStripMenuItem Startup = new Row("开机自动启动", Kind.Setting) { CheckOnClick = true };
     internal readonly ToolStripMenuItem Settings = new Row("设置", Kind.Command) { Name = "\uE713" };
+    internal readonly ToolStripMenuItem CheckUpdates = new Row("检查更新", Kind.Command) { Name = "\uE72C" };
     internal readonly ToolStripMenuItem Quit = new Row("退出华为分享", Kind.Exit);
 
     internal TrayMenu()
@@ -32,7 +33,7 @@ internal sealed class TrayMenu : ContextMenuStrip
         AutoAccept.ToolTipText = "只对已关联且通过本机核验的手机生效。";
         Items.AddRange(new ToolStripItem[] { OpenPanel, new ToolStripSeparator(),
             Nearby, History, Paste, DirectoryItem, new ToolStripSeparator(),
-            Receiving, AutoAccept, Startup, Settings, new ToolStripSeparator(), Quit });
+            Receiving, AutoAccept, Startup, Settings, CheckUpdates, new ToolStripSeparator(), Quit });
         ApplyTheme(theme);
         MeasureRows();
     }

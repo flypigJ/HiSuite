@@ -8,7 +8,9 @@
 </p>
 
 <p align="center">
-  <a href="../README.md">HiSuite 首页</a>
+  <a href="https://github.com/flypigJ/HiSuite/releases/latest/download/HiSuite-Setup.exe"><img src="../docs/images/download.svg" alt="下载 HiSuite-Setup.exe（Windows x64）" width="202" height="44"></a><br>
+  <a href="https://github.com/flypigJ/HiSuite/releases/latest">版本说明</a>
+  · <a href="../README.md">HiSuite 首页</a>
   · <a href="#构建与自检">从源码构建</a>
   · <a href="README.en.md">English</a>
 </p>
@@ -33,7 +35,7 @@
 电脑需运行 x64 版 Windows 10（2004 及以上）或 Windows 11，支持蓝牙和 Wi-Fi 直连。手机需支持华为分享。附近收发无需登录电脑端华为账号，也无需安装华为电脑管家。此版本不含远程分享。
 
 1. 打开两端的蓝牙和 WLAN。解锁手机，打开 **华为分享**，按需临时调整可见范围。
-2. 启动 `HuaweiShare.exe`。把文件拖入面板，或点 **选择分享内容** 添加文件或文件夹。纯文本可以用 <kbd>Ctrl</kbd> + <kbd>V</kbd> 粘贴，会替换已选文件。
+2. 从开始菜单打开 **华为分享**。把文件拖入面板，或点 **选择分享内容** 添加文件或文件夹。纯文本可以用 <kbd>Ctrl</kbd> + <kbd>V</kbd> 粘贴，会替换已选文件。
 3. 点 **选择附近设备**，选中手机。设备同名时核对列表中的编号末四位。点 **发送**，在手机上确认。
 4. 传输完成后，可将手机的可见范围恢复为原来的设置。
 

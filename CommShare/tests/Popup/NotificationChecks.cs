@@ -52,12 +52,13 @@ internal static class NotificationChecks
 
     private static void CheckUpdateAction(ToastNotification toast)
     {
-        const string page = "https://github.com/flypigJ/HiSuite/releases/tag/v1.2";
+        const string page = "https://github.com/flypigJ/HiSuite/releases/tag/v1.3";
         var root = toast.Content.DocumentElement;
         if (root.GetAttribute("activationType") != "protocol" || root.GetAttribute("launch") != page ||
             root.SelectSingleNode("actions/action") is not Windows.Data.Xml.Dom.XmlElement button ||
-            button.GetAttribute("content") != "下载" || button.GetAttribute("activationType") != "protocol" ||
-            button.GetAttribute("arguments") != page || !root.InnerText.Contains("v1.2"))
+            button.GetAttribute("content") != "查看发布页" || button.GetAttribute("activationType") != "protocol" ||
+            button.GetAttribute("arguments") != page || !root.InnerText.Contains("HiSuite v1.3") ||
+            !root.InnerText.Contains("HiSuite-Setup.exe"))
             throw new Exception("Update must open the exact release from both the notification and its button.");
     }
 

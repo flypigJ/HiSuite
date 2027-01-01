@@ -8,6 +8,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/flypigJ/HiSuite/releases/latest/download/HiSuite-Setup.exe"><img src="../docs/images/download.svg" alt="Download HiSuite-Setup.exe for Windows x64" width="202" height="44"></a><br>
   <a href="../README.en.md">HiSuite home</a>
   · <a href="docs/BUILD.en.md">Build from source</a>
   · <a href="README.md">简体中文</a>
@@ -31,7 +32,7 @@ Your phone needs HarmonyOS 5 or later and support for communication sharing. You
 Six-digit pairing, manual sharing and **Connect when offline** work without Huawei PC Manager or HMS Core on the PC.
 
 1. Unlock your phone. Turn on Bluetooth, Wi-Fi, mobile data and **通信共享** (Communication sharing). Leave Bluetooth settings open.
-2. Turn on Bluetooth and Wi-Fi on your PC. Double-click `CommShare-Local.exe` and approve the administrator prompt.
+2. Turn on Bluetooth and Wi-Fi on your PC. Open **通信共享** (CommShare) from Start and approve the administrator prompt.
 3. Select your phone on the PC and click **开始配对** (Start pairing). Confirm on your phone. Enter the six-digit code on your PC and click **确认配对** (Confirm pairing).
 4. Click **开始共享** (Start sharing). If prompted to install Npcap, select **Download and install**. CommShare resumes the connection after setup.
 
@@ -73,7 +74,7 @@ If the tray menu shows **账号未核验 · HMS 9** (Account unverified) or **�
 
 ## Manage CommShare in Quick Settings (Win+A)
 
-The default build includes the tray only. [Builds with the optional tile](docs/BUILD.en.md#optional-wina-tile) prepare the **移动数据** (Mobile data) tile at startup on compatible systems. Press <kbd>Win</kbd> + <kbd>A</kbd> to open Quick Settings. If the tile shows **待配对** (Pairing needed), click the left icon to open CommShare for pairing and driver setup.
+The HiSuite 1.3 installer includes the optional tile. Local builds default to the tray only. [Builds with the optional tile](docs/BUILD.en.md#optional-wina-tile) prepare the **移动数据** (Mobile data) tile at startup on compatible systems. Press <kbd>Win</kbd> + <kbd>A</kbd> to open Quick Settings. If the tile shows **待配对** (Pairing needed), click the left icon to open CommShare for pairing and driver setup.
 
 - Click the left icon to use mobile data. Click again to switch back to available Wi-Fi and keep your phone on standby. If Wi-Fi is unavailable, sharing stops.
 - Click the arrow on the right to check data usage or switch networks. Select **停止共享** (Stop sharing) to disconnect.
@@ -89,7 +90,7 @@ Use the tray if the files do not match, another Windhawk instance is running or 
 
 ## Updates
 
-CommShare checks GitHub for a newer stable release at startup. You can also right-click the tray icon and choose **检查更新** (Check for updates). CommShare only offers updates that include `CommShare-Local.exe`. Click **下载** (Download) to open the release page and check the file name. After downloading, quit CommShare from the tray before replacing the file.
+From 1.3 onward, both apps check for stable HiSuite releases at startup. Right-click the tray icon and choose **检查更新** (Check for updates). When an update is available, click **查看发布页** (View release) and download `HiSuite-Setup.exe`. Quit both apps before running the installer. CommShare 1.2 and earlier need a one-time manual upgrade after the repository rename.
 
 Keep your settings and pairing data in `%LOCALAPPDATA%\CommShareLocal` when upgrading. Leave these files out of issue reports.
 

@@ -13,11 +13,14 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\CleanShare.ShareMenu\assets\Share.ico</ApplicationIcon>
-    <Version>1.1.0-preview.1</Version>
+    <Version>1.3</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>HuaweiShare Independent</Product>
     <Description>华为分享 · 附近分享</Description>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../../CommShare/src/Desktop/ReleaseUpdate.cs" Link="ReleaseUpdate.cs" />
+    <Compile Include="../../../../CommShare/src/Desktop/PopupUpdateDialog.cs" Link="PopupUpdateDialog.cs" />
     <EmbeddedResource Include="Assets/*.png" />
     <EmbeddedResource Include="Assets/Share/*.png" />
     <EmbeddedResource Include="..\CleanShare.ShareMenu\assets\Share.ico" LogicalName="CleanShare.Desktop.Assets.Share.ico" />

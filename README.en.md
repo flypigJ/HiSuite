@@ -1,16 +1,17 @@
 <h1 align="center">
-  <img src="HuaweiShare/src/share/CleanShare.ShareMenu/assets/ShareLogo.png" width="60" alt="">
-  <img src="CommShare/src/Desktop/Assets/Firmware/communicationshare.png" width="60" alt=""><br>
+  <img src="tools/installer/Assets/MultiDevice.png" width="60" alt=""><br>
   HiSuite
 </h1>
 
 <p align="center">
+  <strong>Introducing HiSuite, with more ways to connect your Huawei devices.</strong><br>
   Share files with a nearby Huawei phone and use its mobile data on Windows without turning on a hotspot.
 </p>
 
 <p align="center">
-  <a href="https://github.com/flypigJ/HiSuite/archive/refs/heads/hisuite.zip"><img src="docs/images/download.svg" alt="Download the HiSuite source code (ZIP)" width="202" height="44"></a><br>
-  <sub>Source code · Windows x64
+  <a href="https://github.com/flypigJ/HiSuite/releases/latest/download/HiSuite-Setup.exe"><img src="docs/images/download.svg" alt="Download HiSuite-Setup.exe for Windows x64" width="202" height="44"></a><br>
+  <sub>Windows x64 · <a href="https://github.com/flypigJ/HiSuite/releases/latest">Release notes</a>
+  · <a href="https://github.com/flypigJ/HiSuite/archive/refs/heads/hisuite.zip">HiSuite source</a>
   · <a href="#build-from-source">Build instructions</a>
   · <a href="README.md">简体中文</a></sub>
 </p>
@@ -32,21 +33,31 @@
 
 <p align="center">
   <a href="HuaweiShare/README.en.md">HuaweiShare</a> · <a href="CommShare/README.en.md">CommShare</a><br>
-  <sub>Example screens from two independent apps. Build and run either one on its own.</sub>
+  <sub>One installer, two tray apps. Launch either one as needed. Screens show a sample device.</sub>
 </p>
 
 ## Before you start
 
 Use an x64 PC with Bluetooth and Wi-Fi Direct running Windows 10 (version 2004 or later) or Windows 11. Enable Bluetooth and Wi-Fi on both devices. CommShare also requires a phone that supports communication sharing and runs HarmonyOS 5 or later.
 
-**Manual file transfers and six-digit pairing work without Huawei PC Manager or HMS Core.** The ZIP above contains source code. [Build the app you need](#build-from-source) before following the steps below. Older CommShare releases contain only the mobile data app.
+**Manual file transfers and six-digit pairing work without Huawei PC Manager or HMS Core.**
+
+## Install or upgrade
+
+1. Download [HiSuite-Setup.exe](https://github.com/flypigJ/HiSuite/releases/latest/download/HiSuite-Setup.exe), run it and approve the administrator prompt. The installer includes both apps and the .NET runtime.
+2. Click **安装** (Install). By default, you can open **华为分享** or **通信共享** from the Start menu. The install folder is `%ProgramFiles%\HiSuiteLocal`.
+3. To upgrade from CommShare 1.2 or earlier, turn off the old app’s login option and exit it from the tray. Download 1.3 manually once. Earlier builds use the old repository URL and cannot follow the redirect. You may need to pair again.
+
+From 1.3 onward both apps check GitHub for stable releases. Right-click either tray icon, select **检查更新** (Check for updates) and click **查看发布页** (View release). Finish transfers, quit both apps and run the new installer to update them together.
+
+To uninstall, first turn off any login and File Explorer shortcuts you enabled. Quit both apps and remove **HiSuite** in Windows Settings. Your files and preferences are retained.
 
 ## HuaweiShare
 
 ### Send from your PC
 
 1. Unlock the phone, turn on **Huawei Share** and make the phone visible to nearby devices.
-2. Run `HuaweiShare.exe` and drag in your files. To send a folder, click **选择分享内容 → 选择文件夹** (Choose content → Choose folder). To send text, press <kbd>Ctrl</kbd> + <kbd>V</kbd>. Pasting text replaces the file selection.
+2. Open **华为分享** (HuaweiShare) from Start and drag in your files. To send a folder, click **选择分享内容 → 选择文件夹** (Choose content → Choose folder). To send text, press <kbd>Ctrl</kbd> + <kbd>V</kbd>. Pasting text replaces the file selection.
 3. Click **选择附近设备** (Choose nearby device), select your phone, check the files and click **发送** (Send). Accept the transfer on the phone.
 
 To send directly from File Explorer, enable **资源管理器右键分享** in Settings. Right-click a file and choose **Send with Huawei Share**. On Windows 11, you may need to click **Show more options** first.
@@ -64,7 +75,7 @@ Files go to `%USERPROFILE%\Downloads\HuaweiShareLocal` by default. Click the clo
 ## CommShare
 
 1. Unlock your phone. Turn on mobile data and **通信共享** (Communication sharing), then leave Bluetooth settings open.
-2. Run `CommShare-Local.exe` and approve the administrator prompt. Select the phone and click **开始配对** (Start pairing). Confirm on the phone and enter its six-digit code on the PC.
+2. Open **通信共享** (CommShare) from Start and approve the administrator prompt. Select the phone and click **开始配对** (Start pairing). Confirm on the phone and enter its six-digit code on the PC.
 3. Click **开始共享** (Start sharing). If [Npcap](https://npcap.com/#download) is missing, choose **下载并安装** (Download and install). You need internet access for the download.
 
 | Mode | How the PC connects |
@@ -75,12 +86,6 @@ Files go to `%USERPROFILE%\Downloads\HuaweiShareLocal` by default. Click the clo
 
 To disconnect, open CommShare from the tray and click **停止共享** (Stop sharing). [Learn about offline connections, signal strength and the Win+A tile](CommShare/README.en.md).
 
-## Optional same-account features
-
-You can enable automatic file acceptance for a linked phone or connect to a paired phone automatically. Both apps check the existing local sign-in through a compatible HMS Core installation and verify the phone’s identity. If a check fails or times out, the manual controls remain available.
-
-HiSuite does not bundle Huawei SDKs, HMS Core services or installers. It does not sign you in. An existing HMS Core installation manages its own network activity. CommShare checks GitHub for stable releases.
-
 ## Build from source
 
 Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [PowerShell 7.4 or later](https://github.com/PowerShell/PowerShell/releases). From the repository root, compile the apps and tests.
@@ -89,7 +94,13 @@ Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and
 dotnet build .\HiSuite.slnx -c Release -m:1
 ```
 
-To create standalone executables, follow the packaging instructions for each app.
+To build the combined installer, put [Wintun 0.14.1](https://www.wintun.net/builds/wintun-0.14.1.zip) outside the repository, add [w64devkit](https://github.com/skeeto/w64devkit/releases) to PATH and run [Build-HiSuite.ps1](tools/Build-HiSuite.ps1).
+
+```powershell
+.\tools\Build-HiSuite.ps1 -WintunDll 'C:\deps\wintun\bin\amd64\wintun.dll'
+```
+
+The result is `dist\HiSuite-Setup.exe`. The default build includes the tray apps. To match the release with its optional Win+A tile, [build the tile](CommShare/docs/BUILD.en.md#optional-wina-tile) and pass its output directory as `-QuickSettingsDirectory`. Use `-OutputDirectory` for a fresh build. You can also build each app separately.
 
 | App | Additional dependency | Output |
 | --- | --- | --- |

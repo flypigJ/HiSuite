@@ -8,7 +8,9 @@
 </p>
 
 <p align="center">
-  <a href="../README.en.md">HiSuite home</a>
+  <a href="https://github.com/flypigJ/HiSuite/releases/latest/download/HiSuite-Setup.exe"><img src="../docs/images/download.svg" alt="Download HiSuite-Setup.exe for Windows x64" width="202" height="44"></a><br>
+  <a href="https://github.com/flypigJ/HiSuite/releases/latest">Release notes</a>
+  · <a href="../README.en.md">HiSuite home</a>
   · <a href="#build-and-test">Build from source</a>
   · <a href="README.md">简体中文</a>
 </p>
@@ -33,7 +35,7 @@
 Use a PC with Bluetooth and Wi-Fi Direct running Windows 10 x64 (version 2004 or later) or Windows 11 x64, and a phone that supports Huawei Share. Manual transfers work without Huawei PC Manager or signing in on the PC. This edition supports nearby transfers only.
 
 1. Enable Bluetooth and Wi-Fi on both devices. Unlock the phone, turn on **Huawei Share** and make it visible to nearby devices.
-2. Run `HuaweiShare.exe`. Drag files into the panel or click **选择分享内容** (Choose content) to pick files or a folder. Pasting plain text with <kbd>Ctrl</kbd> + <kbd>V</kbd> replaces the file selection.
+2. Open **华为分享** (HuaweiShare) from Start. Drag files into the panel or click **选择分享内容** (Choose content) to pick files or a folder. Pasting plain text with <kbd>Ctrl</kbd> + <kbd>V</kbd> replaces the file selection.
 3. Click **选择附近设备** (Choose nearby device) and select your phone. Check the last four characters of the ID if several devices share a name. Click **发送** (Send) and accept the transfer on your phone.
 4. Restore your phone’s previous visibility setting after the transfer.
 

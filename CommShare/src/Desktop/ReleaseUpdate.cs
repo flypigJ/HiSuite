@@ -7,6 +7,7 @@ internal sealed class ReleaseUpdate
 {
     private const string Releases = "https://github.com/flypigJ/HiSuite/releases/";
     private const string TagPage = Releases + "tag/";
+    internal const string Installer = "HiSuite-Setup.exe";
 
     internal Version Version { get; }
     internal string Page { get; }
@@ -25,7 +26,7 @@ internal sealed class ReleaseUpdate
         try
         {
             using var client = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("CommShare/" + installed);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("HiSuite/" + installed);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(8));
 
@@ -41,11 +42,12 @@ internal sealed class ReleaseUpdate
             if (number.Any(c => !char.IsAsciiDigit(c) && c != '.') || !Version.TryParse(number, out var version)) return null;
             if (Normalize(version) <= Normalize(installed)) return new ReleaseUpdate(version, tag, available: false);
 
-            // Only offer builds explicitly packaged for this edition.
-            using var asset = await HeadAsync(client, Releases + "download/" + tag + "/CommShare-Local.exe", timeout.Token)
+            // Both tray apps update together through the installer for this exact tag.
+            using var asset = await HeadAsync(client, Releases + "download/" + tag + "/" + Installer, timeout.Token)
                 .ConfigureAwait(false);
-            if (!IsRedirect(asset) || asset.Headers.Location is not { IsAbsoluteUri: true, Scheme: "https" } location ||
-                !location.Host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase)) return null;
+            if (!IsRedirect(asset) || asset.Headers.Location is not
+                { IsAbsoluteUri: true, Scheme: "https", IsDefaultPort: true, UserInfo: "",
+                  Host: "release-assets.githubusercontent.com" or "objects.githubusercontent.com" }) return null;
 
             return new ReleaseUpdate(version, tag, available: true);
         }

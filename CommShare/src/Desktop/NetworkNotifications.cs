@@ -117,10 +117,10 @@ internal static class NetworkNotifications
         xml.LoadXml($"""
             <toast activationType="protocol" launch="{update.Page}">
               <visual><binding template="ToastGeneric">
-                <text>CommShare v{update.Version} 已发布</text>
-                <text>点击下载，前往 GitHub 查看更新内容并获取新版。</text>
+                <text>HiSuite v{update.Version} 已发布</text>
+                <text>下载并运行 {ReleaseUpdate.Installer}，一起更新通信共享和华为分享。</text>
               </binding></visual>
-              <actions><action content="下载" activationType="protocol" arguments="{update.Page}"/></actions>
+              <actions><action content="查看发布页" activationType="protocol" arguments="{update.Page}"/></actions>
               <audio silent="true"/>
             </toast>
             """);

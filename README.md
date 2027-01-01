@@ -1,16 +1,17 @@
 <h1 align="center">
-  <img src="HuaweiShare/src/share/CleanShare.ShareMenu/assets/ShareLogo.png" width="60" alt="">
-  <img src="CommShare/src/Desktop/Assets/Firmware/communicationshare.png" width="60" alt=""><br>
+  <img src="tools/installer/Assets/MultiDevice.png" width="60" alt=""><br>
   HiSuite
 </h1>
 
 <p align="center">
+  <strong>全新升级HiSuite，提供更多华为设备间的便捷互联</strong><br>
   在 Windows 上与附近的华为手机互传文件，也能直接用手机流量上网，无需开启个人热点。
 </p>
 
 <p align="center">
-  <a href="https://github.com/flypigJ/HiSuite/archive/refs/heads/hisuite.zip"><img src="docs/images/download.svg" alt="下载 HiSuite 源码（ZIP）" width="202" height="44"></a><br>
-  <sub>源码下载 · Windows x64
+  <a href="https://github.com/flypigJ/HiSuite/releases/latest/download/HiSuite-Setup.exe"><img src="docs/images/download.svg" alt="下载 HiSuite-Setup.exe（Windows x64）" width="202" height="44"></a><br>
+  <sub>Windows x64 · <a href="https://github.com/flypigJ/HiSuite/releases/latest">版本说明</a>
+  · <a href="https://github.com/flypigJ/HiSuite/archive/refs/heads/hisuite.zip">HiSuite 源码</a>
   · <a href="#从源码构建">构建说明</a>
   · <a href="README.en.md">English</a></sub>
 </p>
@@ -32,21 +33,31 @@
 
 <p align="center">
   <a href="HuaweiShare/README.md">华为分享</a> · <a href="CommShare/README.md">通信共享</a><br>
-  <sub>以上为示例设备在两个独立程序中的界面。可单独构建和使用。</sub>
+  <sub>一个安装包，两个托盘应用。图中使用示例设备，可按需单独启动。</sub>
 </p>
 
 ## 开始之前
 
 准备一台支持蓝牙和 Wi-Fi 直连的 x64 电脑，运行 Windows 10（2004 及以上）或 Windows 11。打开电脑和手机的蓝牙与 WLAN。通信共享还需要支持该功能的鸿蒙 5 或更高版本手机。
 
-**手动收发文件和六位码配对都无需安装华为电脑管家或 HMS Core。** 这里提供的是源码，先按[构建说明](#从源码构建)生成需要的程序。旧版 CommShare 的下载包只含通信共享。
+**手动收发文件和六位码配对都无需安装华为电脑管家或 HMS Core。**
+
+## 安装与升级
+
+1. 下载 [HiSuite-Setup.exe](https://github.com/flypigJ/HiSuite/releases/latest/download/HiSuite-Setup.exe)，双击运行，确认管理员授权。安装包包含两个应用和 .NET 运行环境。
+2. 点击 **安装**。默认在开始菜单中添加 **华为分享** 和 **通信共享**，需要哪个就打开哪个。安装目录为 `%ProgramFiles%\HiSuiteLocal`。
+3. 从 CommShare 1.2 或更早版本升级时，先关闭旧版的登录启动选项，再从托盘退出。旧版无法跟随仓库改名后的跳转，首次升级请手动下载安装 1.3。首次使用新版时可能需要重新配对。
+
+从 1.3 开始，两个应用都会在启动时检查正式版更新。也可以右键单击任一托盘图标，选择 **检查更新 → 查看发布页**。完成传输后，从托盘退出两个应用，再运行新版安装包即可一起更新。
+
+卸载前，请先关闭已启用的登录启动和资源管理器右键分享，退出两个应用，再从 Windows 设置的“已安装的应用”中卸载 **HiSuite**。个人设置和已接收的文件会保留。
 
 ## 华为分享
 
 ### 从电脑发到手机
 
 1. 解锁手机，打开 **华为分享**，让附近的电脑可以发现它。
-2. 双击 `HuaweiShare.exe`，把文件拖到面板里。要发送整个文件夹，点 **选择分享内容 → 选择文件夹**。要发一段文字，按 <kbd>Ctrl</kbd> + <kbd>V</kbd>，粘贴的文本会替换已选文件。
+2. 从开始菜单打开 **华为分享**，把文件拖到面板里。要发送整个文件夹，点 **选择分享内容 → 选择文件夹**。要发一段文字，按 <kbd>Ctrl</kbd> + <kbd>V</kbd>，粘贴的文本会替换已选文件。
 3. 点 **选择附近设备**，选中手机，核对名称和文件后点 **发送**，在手机上确认。
 
 经常从文件夹发文件，可以在设置中开启 **资源管理器右键分享**。下次右键单击文件，选择 **通过华为分享发送**。在 Windows 11 上可能需要先点 **显示更多选项**。
@@ -64,7 +75,7 @@
 ## 通信共享
 
 1. 解锁手机，打开移动数据和 **通信共享**，停留在蓝牙设置页。
-2. 运行 `CommShare-Local.exe`，确认管理员授权。选中手机并点 **开始配对**，在手机上确认后，把六位授权码输入电脑。
+2. 从开始菜单打开 **通信共享**，确认管理员授权。选中手机并点 **开始配对**，在手机上确认后，把六位授权码输入电脑。
 3. 点 **开始共享**。如果提示缺少 [Npcap](https://npcap.com/#download)，选择 **下载并安装**。首次下载需要网络。
 
 | 面板选项 | 电脑如何上网 |
@@ -75,12 +86,6 @@
 
 要断开连接，从托盘打开通信共享，点 **停止共享**。[查看无网自动连接、信号显示和 Win+A 磁贴](CommShare/README.md)
 
-## 同账号功能
-
-想自动接收已关联手机的文件，或让通信共享自动连接同账号手机，可以按各自的使用说明开启。程序会检查电脑上已有的兼容 HMS Core 登录状态，并核验配对手机的身份。核验失败或超时后，仍可手动操作。
-
-项目不附带华为 SDK、HMS Core 服务或安装包，也不会代你登录华为账号。外部 HMS Core 自身的联网行为由该组件决定。通信共享会检查 GitHub 上的正式版更新。
-
 ## 从源码构建
 
 安装 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 和 [PowerShell 7.4 或更高版本](https://github.com/PowerShell/PowerShell/releases)。在仓库根目录运行以下命令，编译两个桌面程序及测试项目。
@@ -89,7 +94,13 @@
 dotnet build .\HiSuite.slnx -c Release -m:1
 ```
 
-制作单文件程序还需分别运行打包脚本。
+构建统一安装包需要将 [Wintun 0.14.1](https://www.wintun.net/builds/wintun-0.14.1.zip) 解压到仓库外，并将 [w64devkit](https://github.com/skeeto/w64devkit/releases) 加入 PATH。然后运行[打包脚本](tools/Build-HiSuite.ps1)。
+
+```powershell
+.\tools\Build-HiSuite.ps1 -WintunDll 'C:\deps\wintun\bin\amd64\wintun.dll'
+```
+
+输出为 `dist\HiSuite-Setup.exe`。默认构建只含托盘功能。要像发布版一样包含可选的 Win+A 磁贴，先[构建磁贴](CommShare/docs/BUILD.md#可选的-wina-磁贴)，再用 `-QuickSettingsDirectory` 指定其输出目录。再次打包时用 `-OutputDirectory` 指定新目录。也可以分别构建单文件程序。
 
 | 程序 | 额外准备 | 生成文件 |
 | --- | --- | --- |
